@@ -1,6 +1,10 @@
 import type { Candidate, Stats, SurveyPayload, ContactData } from '../types';
 import { api, setToken } from './http';
-export const getCandidates = () => api<Candidate[]>('/candidates');
+export const getCandidates = async () => {
+  const result = await api<Candidate[]>('/candidates');
+  if (!Array.isArray(result)) throw new Error('La API no devolvió un listado válido.');
+  return result;
+};
 export const submitSurvey = (body: SurveyPayload) => api<{ message: string }>('/survey', { method: 'POST', body: JSON.stringify(body) });
 export const submitContact = (body: { department: string; municipality: string; consentContact: true; contact: ContactData }) => api<{message: string}>('/contacts', {method:'POST', body:JSON.stringify(body)});
 export async function login(username: string, password: string) {

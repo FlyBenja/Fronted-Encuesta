@@ -1,4 +1,4 @@
-# Frontend Encuesta Guatemala — producción v2.0
+# Frontend Encuesta Guatemala — producción v2.1
 React + TypeScript + Tailwind + Leaflet + SweetAlert2. Independiente del backend, sin workspaces.
 
 ## Netlify
@@ -14,3 +14,6 @@ El mapa usa límites externos del repositorio minfin-bi/mapas y teselas OpenStre
 Con el backend en desarrollo en localhost:4000, ejecutá `npm install` y `npm run dev`. Sin `.env`, Vite usa un proxy local `/api`. Si preferís URL directa, creá `.env.local` con `VITE_API_URL=http://127.0.0.1:4000`. El servidor admite localhost:5173 en desarrollo. `npm run typecheck` valida TypeScript. Para build de producción, necesitás la URL HTTPS real en el entorno (o `.env.local`).
 
 No publiques la aplicación con datos reales hasta terminar pruebas integrales, revisar consentimiento, seguridad y controles de duplicados. Documentación oficial: https://docs.netlify.com/build/frameworks/framework-setup-guides/vite/
+
+## Actualización v2.1 — Render Free
+La API ahora utiliza PostgreSQL externo (Neon), pero su contrato HTTP permanece igual. Conservá `VITE_API_URL` que ya configuraste en Netlify; no agregues DATABASE_URL al frontend. La pantalla de encuesta distingue carga, falta de conexión y listado vacío, y permite reintentar la carga. No se reenvían automáticamente encuestas POST, para evitar duplicados. Se conserva la corrección de tipado GeoJSON, JWT Bearer y SweetAlert2. Si Render está dormido, esperá a que responda y reintentá. Para probar, `npm run build` con la variable VITE_API_URL HTTPS real.

@@ -8,6 +8,7 @@ import { successAlert, errorAlert } from '../utils/alerts';
 
 export default function Survey({ geo, geoError }: { geo: GeoData | null; geoError: string }) {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [candidateStatus, setCandidateStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [department, setDepartment] = useState('');
   const [municipality, setMunicipality] = useState('');
   const [candidateId, setCandidateId] = useState('');
@@ -17,9 +18,12 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
   const [error, setError] = useState('');
   const municipalities = useMemo(() => municipalityOptions(geo, department), [geo, department]);
 
-  useEffect(() => {
-    getCandidates().then(setCandidates).catch((e: Error) => setError(e.message));
-  }, []);
+  async function loadCandidates() {
+    setCandidateStatus('loading'); setError('');
+    try { setCandidates(await getCandidates()); setCandidateStatus('ready'); }
+    catch (e) { setCandidates([]); setCandidateStatus('error'); setError(e instanceof Error ? e.message : 'No se pudo conectar con la API.'); }
+  }
+  useEffect(() => { void loadCandidates(); }, []);
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
@@ -39,7 +43,7 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
   function restart() {
     setDone(false); setDepartment(''); setMunicipality(''); setCandidateId('');
     setConsentSurvey(false); setError('');
-    getCandidates().then(setCandidates).catch(() => undefined);
+    void loadCandidates();
   }
 
   return <div className="mx-auto max-w-7xl px-4 pb-20 pt-10 sm:px-8">
@@ -83,13 +87,15 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
             </div>
             <div className="border-t border-slate-100 pt-7">
               <div className="mb-5 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-mint text-forest"><Vote size={18} /></span><h3 className="text-base font-extrabold text-ink">02. Tu preferencia</h3></div>
-              <label><span className="field-label">¿Por cuál de las siguientes personas tenés intención de votar? *</span><select className="field" required value={candidateId} onChange={e => setCandidateId(e.target.value)}><option value="">Elegí una opción</option>{candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-              {candidates.length === 0 && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-800">Todavía no hay opciones disponibles. Un administrador debe agregarlas primero.</p>}
+              <label><span className="field-label">¿Por cuál de las siguientes personas tenés intención de votar? *</span><select className="field" required disabled={candidateStatus !== 'ready'} value={candidateId} onChange={e => setCandidateId(e.target.value)}><option value="">Elegí una opción</option>{candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+              {candidateStatus === 'loading' && <p className="mt-3 text-xs text-slate-500">Conectando con el servidor; el plan gratuito puede tardar al iniciar...</p>}
+              {candidateStatus === 'error' && <div className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-xs text-red-700">No se pudo cargar el listado desde la API. <button type="button" className="font-bold underline" onClick={() => void loadCandidates()}>Reintentar</button></div>}
+              {candidateStatus === 'ready' && candidates.length === 0 && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-800">Todavía no hay opciones disponibles. Un administrador debe agregarlas primero.</p>}
             </div>
             <div className="border-t border-slate-100 pt-6">
               <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" required className="mt-1 h-4 w-4 accent-emerald-700" checked={consentSurvey} onChange={e => setConsentSurvey(e.target.checked)} /><span className="text-sm leading-6 text-slate-600">Confirmo que respondo voluntariamente y autorizo el conteo agregado y anónimo de mi respuesta. *</span></label>
               {error && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-              <button className="btn-primary mt-7 w-full py-4" type="submit" disabled={sending || candidates.length === 0}>{sending ? 'Registrando...' : 'Enviar mi respuesta'} <ArrowRight size={18} /></button>
+              <button className="btn-primary mt-7 w-full py-4" type="submit" disabled={sending || candidateStatus !== 'ready' || candidates.length === 0}>{sending ? 'Registrando...' : 'Enviar mi respuesta'} <ArrowRight size={18} /></button>
               <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-400"><LockKeyhole size={13} /> No se almacena tu ubicación GPS exacta.</div>
             </div>
           </form>

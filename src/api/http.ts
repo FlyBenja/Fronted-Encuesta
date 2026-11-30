@@ -13,10 +13,14 @@ export async function api<T>(url: string, options?: RequestInit): Promise<T> {
   try {
     response = await fetch(`${API_BASE_URL}${url}`, { ...options, credentials: 'omit', headers, cache: 'no-store' });
   } catch { throw new Error('No se pudo conectar con el servidor. Revisá tu conexión o intentá más tarde.'); }
-  const json: unknown = await response.json().catch(() => ({}));
+  let json: unknown;
+  try { json = await response.json(); } catch {
+    throw new ApiError('El servidor no devolvió una respuesta de la API. Puede estar iniciando; intentá de nuevo.', response.status);
+  }
   if (!response.ok) {
     if (protectedRoute && response.status === 401) setToken(null);
-    const payload = json as { error?: string };
+    const payload = json && typeof json === 'object' ? json as { error?: string } : {};
+    if ([502,503,504].includes(response.status)) throw new ApiError('El servidor todavía no está disponible. Intentá nuevamente en unos momentos.', response.status);
     throw new ApiError(payload.error || `Error HTTP ${response.status}`, response.status);
   }
   return json as T;
