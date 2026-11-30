@@ -53,13 +53,15 @@ export default function GuatemalaMap({ geo, geoError, department, municipality, 
     });
   }, [geo, points]);
 
+  const borderCollection: FeatureCollection<Geometry> = { type: 'FeatureCollection', features: borders };
+
   if (!geo) return <div className="flex h-full min-h-[430px] items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">{geoError || 'Cargando límites geográficos de Guatemala...'}</div>;
   return <MapContainer center={[15.35, -90.4]} zoom={7} scrollWheelZoom={false} minZoom={6} className="h-full min-h-[430px]">
     <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
     <MatchBounds features={focusFeatures} zoomCap={municipality ? 12 : department ? 9 : 7} />
     <GeoJSON
       key={`${department}-${municipality}-${borders.length}`}
-      data={{ type: 'FeatureCollection', features: borders }}
+      data={borderCollection}
       style={f => {
         const item = f as AreaFeature;
         const selected = department && municipality && normalize(municipalityOf(item)) === normalize(municipality);

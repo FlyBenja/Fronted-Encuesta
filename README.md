@@ -14,4 +14,3 @@ El mapa usa límites externos del repositorio minfin-bi/mapas y teselas OpenStre
 Con el backend en desarrollo en localhost:4000, ejecutá `npm install` y `npm run dev`. Sin `.env`, Vite usa un proxy local `/api`. Si preferís URL directa, creá `.env.local` con `VITE_API_URL=http://127.0.0.1:4000`. El servidor admite localhost:5173 en desarrollo. `npm run typecheck` valida TypeScript. Para build de producción, necesitás la URL HTTPS real en el entorno (o `.env.local`).
 
 No publiques la aplicación con datos reales hasta terminar pruebas integrales, revisar consentimiento, seguridad y controles de duplicados. Documentación oficial: https://docs.netlify.com/build/frameworks/framework-setup-guides/vite/
-# Fronted-Encuesta
