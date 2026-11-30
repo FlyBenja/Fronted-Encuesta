@@ -1,0 +1,23 @@
+import { API_BASE_URL } from '../config/api';
+// JWT solo en memoria: no se expone en localStorage, sessionStorage ni cookies.
+let accessToken: string | null = null;
+export const setToken = (token: string | null) => { accessToken = token; };
+export const hasToken = () => accessToken !== null;
+export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
+export async function api<T>(url: string, options?: RequestInit): Promise<T> {
+  let response: Response;
+  const headers = new Headers(options?.headers);
+  if (options?.body) headers.set('Content-Type', 'application/json');
+  const protectedRoute = url.startsWith('/admin/') && !['/admin/login', '/admin/token'].includes(url);
+  if (protectedRoute && accessToken) headers.set('Authorization', `Bearer ${accessToken}`);
+  try {
+    response = await fetch(`${API_BASE_URL}${url}`, { ...options, credentials: 'omit', headers, cache: 'no-store' });
+  } catch { throw new Error('No se pudo conectar con el servidor. Revisá tu conexión o intentá más tarde.'); }
+  const json: unknown = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    if (protectedRoute && response.status === 401) setToken(null);
+    const payload = json as { error?: string };
+    throw new ApiError(payload.error || `Error HTTP ${response.status}`, response.status);
+  }
+  return json as T;
+}
