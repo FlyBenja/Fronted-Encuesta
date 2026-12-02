@@ -1,12 +1,14 @@
-# Frontend Pulso Ciudadano GT v3.0.0
+# Frontend Pulso Ciudadano GT — actualización v5
 
-React, TypeScript, Tailwind y Vite. Compatible con Backend v3.0.0.
-- Encuesta: opción, consentimiento y envío agregado, sin departamento, municipio ni ubicación.
-- Contacto: página independiente `#/contact`; autorización específica y botón Obtener mi ubicación actual. Usa Geolocation API del navegador, alta precisión y sin servicios externos de geocodificación. Permite continuar sin ubicación y quitarla antes de enviar. El navegador decide la precisión y solicita permiso. No se comparten datos con la encuesta.
-- Administración: conteos generales por opción y cantidad de contactos, sin mapa geográfico ni datos personales.
+Compatible con Backend v4. No requiere cambios en Neon ni Render.
+
+- Formulario único: preferencia electoral y contacto opcional.
+- Una casilla de consentimiento y un botón de envío. Si los datos de contacto están completos, al marcar la casilla se solicita geolocalización del navegador, salvo que el usuario elija continuar sin ubicación. Sin ubicación no se bloquea el envío. Se puede quitar la ubicación o cancelar la solicitud pendiente.
+- El backend recibe el envío combinado y conserva los datos en tablas separadas; esto no equivale a anonimato garantizado.
+- La ubicación requiere HTTPS y permiso del navegador/dispositivo. La precisión varía.
 
 ## Netlify
-Configurar `VITE_API_URL` con la URL HTTPS de Render sin `/api`. Node 22. Ejecutar `npm install` y `npm run build`; publicar `dist`. `netlify.toml` permite geolocalización únicamente del sitio. El dominio publicado debe usar HTTPS; localhost también permite pruebas. Guardá el lock regenerado si se actualiza.
+Mantener `VITE_API_URL` y `NODE_VERSION=22`. Ejecutar `npm install` y `npm run build`; publicar `dist`.
 
 ## Pruebas
-`npm run typecheck`; `npm run build`. Probar con datos ficticios en una instancia de pruebas: encuesta sin contacto, contacto sin ubicación, permiso concedido y denegado, quitar ubicación, revisar precisión, confirmar consentimiento y revisar Neon. No hay garantía de exactitud GPS, especialmente en computadoras de escritorio.
+Usar datos ficticios: encuesta sin contacto; contacto con permiso concedido, denegado, omitido y retirado; desmarcar durante la solicitud; modificar datos tras confirmar; revisar que no se guarden coordenadas si no se autorizaron.

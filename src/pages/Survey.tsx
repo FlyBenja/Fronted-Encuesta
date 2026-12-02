@@ -19,7 +19,7 @@ export default function Survey() {
   const [candidateId, setCandidateId] = useState('');
   const [contact, setContact] = useState<ContactData>({ ...emptyContact });
   const [consentSurvey, setConsentSurvey] = useState(false);
-  const [locationConsent, setLocationConsent] = useState(false);
+  const [skipLocation, setSkipLocation] = useState(false);
   const [coordinates, setCoordinates] = useState<Coordinates | null>(null);
   const [accuracy, setAccuracy] = useState<number | null>(null);
   const [locationMessage, setLocationMessage] = useState('');
@@ -55,7 +55,7 @@ export default function Survey() {
   }
 
   function locate() {
-    if (!locationConsent || sending) return;
+    if (sending) return;
     clearLocation();
     const id = ++request.current;
     if (!window.isSecureContext || !navigator.geolocation) {
@@ -74,7 +74,7 @@ export default function Survey() {
       }
       setCoordinates({ latitude, longitude });
       setAccuracy(accuracy);
-      setLocationMessage('Ubicación obtenida. Revisá las coordenadas antes de enviar.');
+      setLocationMessage('Ubicación obtenida. Podés quitarla antes de enviar.');
       setLocating(false);
     }, err => {
       if (id !== request.current) return;
@@ -87,16 +87,44 @@ export default function Survey() {
     }, { enableHighAccuracy: true, timeout: 30000, maximumAge: 0 });
   }
 
+  function changeConsent(checked: boolean) {
+    setConsentSurvey(checked);
+    setError('');
+    if (!checked) { clearLocation(); return; }
+    const complete = Object.values(contact).every(value => value.trim().length > 0);
+    const validPhone = /^\+?[0-9\s-]{8,18}$/.test(contact.phone.trim());
+    if (complete && validPhone && !skipLocation) locate();
+    else if (!complete || !validPhone) {
+      clearLocation();
+      setLocationMessage('No se solicitará ubicación si no completás los datos de contacto.');
+    }
+  }
+
+  function changeContact(key: keyof ContactData, value: string) {
+    setContact(prev => ({ ...prev, [key]: value }));
+    if (consentSurvey) {
+      setConsentSurvey(false);
+      clearLocation();
+      setLocationMessage('Volvé a confirmar el consentimiento si modificás tus datos.');
+    }
+  }
+
+  function omitLocation() {
+    setSkipLocation(true);
+    clearLocation();
+    setLocationMessage('La encuesta se enviará sin coordenadas.');
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitLock.current) return;
+    if (submitLock.current || locating) return;
     if (!consentSurvey || !candidateId) {
       setError('Elegí una opción y confirmá tu participación.');
       return;
     }
 
     const trimmedContact = Object.fromEntries(Object.entries(contact).map(([key, value]) => [key, value.trim()])) as ContactData;
-    const hasAnyContactInfo = Object.values(trimmedContact).some(value => value.length > 0) || locationConsent || coordinates !== null;
+    const hasAnyContactInfo = Object.values(trimmedContact).some(value => value.length > 0);
     const hasCompleteContact = Object.values(trimmedContact).every(value => value.length > 0);
 
     if (hasAnyContactInfo && !hasCompleteContact) {
@@ -111,13 +139,6 @@ export default function Survey() {
       void errorAlert(msg);
       return;
     }
-    if (locationConsent && !coordinates) {
-      const msg = 'Obtené la ubicación actual o desmarcá la autorización de coordenadas para continuar sin ella.';
-      setError(msg);
-      setLocationMessage(msg);
-      return;
-    }
-
     setError('');
     submitLock.current = true;
     setSending(true);
@@ -126,12 +147,12 @@ export default function Survey() {
         candidateId: Number(candidateId),
         consentSurvey: true,
         ...(hasCompleteContact ? { contact: trimmedContact } : {}),
-        ...(locationConsent && coordinates ? { coordinates, consentLocation: true as const } : {}),
+        ...(hasCompleteContact && !skipLocation && coordinates ? { coordinates, consentLocation: true as const } : {}),
       });
       setCandidateId('');
       setContact({ ...emptyContact });
       setConsentSurvey(false);
-      setLocationConsent(false);
+      setSkipLocation(false);
       clearLocation();
       setDone(true);
       void successAlert('Respuesta registrada', hasCompleteContact ? 'Se guardó tu respuesta y, además, tu contacto de forma separada.' : 'Gracias por participar.');
@@ -167,7 +188,7 @@ export default function Survey() {
         <form onSubmit={handleSubmit} className="space-y-8 px-7 py-8 sm:px-9">
           <div>
             <div className="mb-5 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-mint text-forest"><Vote size={18} /></span><h3 className="text-base font-extrabold text-ink">Tu preferencia</h3></div>
-            <label><span className="field-label">¿Por cuál de las siguientes personas tenés intención de votar? *</span><select className="field" required disabled={candidateStatus !== 'ready'} value={candidateId} onChange={e => setCandidateId(e.target.value)}><option value="">Elegí una opción</option>{candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+            <label><span className="field-label">¿Por cuál de las siguientes personas tenés intención de votar? *</span><select className="field" required disabled={sending || candidateStatus !== 'ready'} value={candidateId} onChange={e => setCandidateId(e.target.value)}><option value="">Elegí una opción</option>{candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             {candidateStatus === 'loading' && <p className="mt-3 text-xs text-slate-500">Conectando con el servidor; el plan gratuito puede tardar al iniciar...</p>}
             {candidateStatus === 'error' && <div className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-xs text-red-700">No se pudo cargar el listado desde la API. <button type="button" className="font-bold underline" onClick={() => void loadCandidates()}>Reintentar</button></div>}
             {candidateStatus === 'ready' && candidates.length === 0 && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-800">Todavía no hay opciones disponibles. Un administrador debe agregarlas primero.</p>}
@@ -176,23 +197,23 @@ export default function Survey() {
           <div className="border-t border-slate-100 pt-6">
             <div className="mb-5 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-mint text-forest"><MapPin size={18} /></span><h3 className="text-base font-extrabold text-ink">Registro voluntario de contacto</h3></div>
             <p className="mb-5 text-sm leading-6 text-slate-600">Opcional. Si completás este bloque, tus datos y coordenadas se guardarán por separado de la encuesta.</p>
-            <div className="grid gap-4 sm:grid-cols-2">{contactFields.map(field => <label key={field.key}><span className="field-label">{field.label}</span><input className="field" maxLength={field.max} type={field.key === 'phone' ? 'tel' : 'text'} value={contact[field.key]} onChange={e => setContact(prev => ({ ...prev, [field.key]: e.target.value }))} /></label>)}</div>
+            <div className="grid gap-4 sm:grid-cols-2">{contactFields.map(field => <label key={field.key}><span className="field-label">{field.label}</span><input className="field" maxLength={field.max} type={field.key === 'phone' ? 'tel' : 'text'} value={contact[field.key]} disabled={sending} onChange={e => changeContact(field.key, e.target.value)} /></label>)}</div>
 
             <div className="mt-6 space-y-3 border-t border-slate-100 pt-5">
-              <label className="flex items-start gap-3 text-sm text-slate-600"><input type="checkbox" className="mt-1 accent-emerald-700" checked={locationConsent} onChange={e => { setLocationConsent(e.target.checked); if (!e.target.checked) clearLocation(); }} /><span>Quiero compartir mi ubicación actual (latitud y longitud) junto con mis datos de contacto. También podés enviar la encuesta sin coordenadas.</span></label>
-              <div><span className="field-label">Coordenadas (opcional)</span><input className="field font-mono text-sm" readOnly aria-label="Coordenadas" value={coordinates ? `${coordinates.latitude}, ${coordinates.longitude}` : ''} placeholder="Latitud, longitud" /></div>
-              <div className="flex flex-wrap gap-2"><button type="button" className="btn-secondary flex-1" disabled={!locationConsent || locating || sending} onClick={locate}><MapPin size={17} />{locating ? 'Obteniendo…' : coordinates ? 'Actualizar ubicación' : 'Obtener mi ubicación actual'}</button>{coordinates && <button type="button" className="btn-secondary" onClick={() => { setLocationConsent(false); clearLocation(); }}><X size={16} /> Quitar ubicación</button>}</div>
+              <p className="text-sm leading-6 text-slate-600">Si completás tus datos de contacto, al marcar la casilla final se solicitará automáticamente tu ubicación actual (latitud y longitud). Podés omitirla antes de marcar la casilla o quitarla antes de enviar. No es necesaria para participar.</p>
+              <div><span className="field-label">Coordenadas (opcional)</span><input className="field font-mono text-sm" readOnly aria-label="Coordenadas" value={coordinates ? `${coordinates.latitude}, ${coordinates.longitude}` : ''} placeholder={locating ? 'Obteniendo ubicación…' : 'Latitud, longitud'} /></div>
+              {!skipLocation ? <button type="button" disabled={sending} className="inline-flex items-center gap-1 text-xs font-semibold text-forest underline" onClick={omitLocation}><X size={14} /> {coordinates || locating ? 'Quitar ubicación y continuar sin ella' : 'Continuar sin ubicación'}</button> : <button type="button" disabled={sending} className="text-xs font-semibold text-forest underline" onClick={() => { setSkipLocation(false); setConsentSurvey(false); clearLocation(); }}>Permitir solicitud de ubicación al confirmar</button>}
               {locationMessage && <p role="status" className="text-sm text-slate-600">{locationMessage}</p>}
               {accuracy !== null && <p className="text-xs text-slate-500">Precisión estimada por el dispositivo: ±{Math.round(accuracy)} m. Puede variar.</p>}
             </div>
           </div>
 
           <div className="border-t border-slate-100 pt-6">
-            <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" required className="mt-1 h-4 w-4 accent-emerald-700" checked={consentSurvey} onChange={e => setConsentSurvey(e.target.checked)} /><span className="text-sm leading-6 text-slate-600">Confirmo que respondo voluntariamente y autorizo el conteo agregado de mi respuesta. Si completé datos de contacto o compartí ubicación, autorizo su almacenamiento separado. *</span></label>
+            <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" required className="mt-1 h-4 w-4 accent-emerald-700" checked={consentSurvey} disabled={sending} onChange={e => changeConsent(e.target.checked)} /><span className="text-sm leading-6 text-slate-600">Confirmo que respondo voluntariamente y autorizo el conteo agregado de mi respuesta. Si completé mis datos de contacto, autorizo su almacenamiento y la solicitud automática de mi ubicación actual, salvo que elija continuar sin ella. Las coordenadas son opcionales. *</span></label>
             {error && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
             {!consentSurvey && <p className="mt-3 text-xs text-slate-500">Marcá la casilla para habilitar el envío.</p>}
             <button className="btn-primary mt-7 w-full py-4" type="submit" disabled={!consentSurvey || sending || locating || candidateStatus !== 'ready' || candidates.length === 0}>{sending ? 'Registrando…' : 'Enviar respuesta'} <ArrowRight size={18} /></button>
-            <div className="mt-4 flex items-center justify-center gap-2 text-center text-xs text-slate-400"><LockKeyhole size={13} /> La preferencia electoral se guarda solo como conteo agregado. Los datos de contacto y coordenadas, si los compartís, se almacenan por separado.</div>
+            <div className="mt-4 flex items-center justify-center gap-2 text-center text-xs text-slate-400"><LockKeyhole size={13} /> El envío contiene la selección y, si los proporcionás, los datos de contacto y coordenadas. En la base de datos se guardan en tablas separadas.</div>
           </div>
         </form>
       </>}
