@@ -41,12 +41,20 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
   useEffect(() => () => { locationRequest.current++; }, []);
   function changeConsent(checked: boolean) {
     setConsentSurvey(checked);
-    const request = ++locationRequest.current;
+    ++locationRequest.current;
     setLocating(false); setLocationMessage('');
     if (!checked) return;
-    setError('');
+    requestLocation();
+  }
+  function requestLocation() {
+    const request = ++locationRequest.current;
+    setLocating(false); setLocationMessage(''); setError('');
     if (!window.isSecureContext || !navigator.geolocation) {
       setLocationMessage('La ubicación requiere HTTPS y un navegador compatible. Elegí tu municipio manualmente.'); return;
+    }
+    const policy = (document as Document & { featurePolicy?: { allowsFeature: (name: string) => boolean }; permissionsPolicy?: { allowsFeature: (name: string) => boolean } });
+    if ((policy.permissionsPolicy ?? policy.featurePolicy)?.allowsFeature('geolocation') === false) {
+      setLocationMessage('La página bloquea la ubicación mediante Permissions-Policy. Abrí el sitio publicado directamente o elegí tu municipio manualmente.'); return;
     }
     const revision = areaRevision.current;
     setLocating(true); setLocationMessage('Consultando ubicación para sugerir el municipio...');
@@ -73,8 +81,8 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
     }, err => {
       if (request !== locationRequest.current) return;
       setLocating(false);
-      const detail = err.code === 1 ? 'Permiso de ubicación denegado. Revisá los permisos del navegador y del teléfono.' : err.code === 2 ? 'El teléfono no pudo determinar su ubicación.' : err.code === 3 ? 'Se agotó el tiempo para obtener la ubicación.' : 'No se pudo consultar la ubicación.';
-      setLocationMessage(`${detail} Podés elegir el municipio manualmente o desmarcar y volver a marcar la casilla para reintentar.`);
+      const detail = err.code === 1 ? 'Safari o el sistema denegó la ubicación. En el menú de esta página, revisá Configuración del sitio web > Ubicación > Preguntar. En el teléfono, activá Localización para Safari.' : err.code === 2 ? 'El teléfono no pudo determinar su ubicación.' : err.code === 3 ? 'Se agotó el tiempo para obtener la ubicación.' : 'No se pudo consultar la ubicación.';
+      setLocationMessage(`${detail} Podés elegir el municipio manualmente o utilizar el botón para reintentar.`);
     }, { enableHighAccuracy:false, timeout:25000, maximumAge:0 });
   }
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -150,6 +158,7 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
             <div className="border-t border-slate-100 pt-6">
               <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" required className="mt-1 h-4 w-4 accent-emerald-700" checked={consentSurvey} onChange={e => changeConsent(e.target.checked)} /><span className="text-sm leading-6 text-slate-600">Confirmo que respondo voluntariamente y autorizo el conteo agregado de mi respuesta y el registro separado de los datos de contacto que decida proporcionar. Al marcar esta casilla, el navegador podrá solicitar ubicación para sugerir mi municipio. *</span></label>
               {locationMessage && <p role="status" className="mt-3 text-sm text-slate-600">{locationMessage}</p>}
+              {consentSurvey && !locating && <button type="button" className="mt-3 text-sm font-semibold text-forest underline" onClick={requestLocation}>Solicitar ubicación nuevamente (opcional)</button>}
               {error && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
               {!consentSurvey && <p className="mt-3 text-xs text-slate-500">Marcá la casilla para habilitar el envío.</p>}
               <button className="btn-primary mt-7 w-full py-4" type="submit" disabled={!consentSurvey || sending || locating || candidateStatus !== 'ready' || candidates.length === 0}>{sending ? 'Registrando...' : locating ? 'Consultando ubicación...' : 'Enviar respuesta'} <ArrowRight size={18} /></button>

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Activity, ArrowRight, BarChart3, CheckCircle2, Eye, EyeOff, Filter, LayoutDashboard, LockKeyhole, LogOut, MapPin, Pencil, Plus, Trash2, RefreshCw, ShieldCheck, Users, Vote } from 'lucide-react';
 import { addCandidate, getAdminCandidates, getStats, login, logout, me, setActive, renameCandidate, deleteCandidate } from '../api/encuestaApi';
 import { DEPARTMENTS, municipalityOptions, type GeoData } from '../utils/geo';
 import type { Candidate, Stats } from '../types';
 import GuatemalaMap from '../components/GuatemalaMap';
+import { candidateColor } from '../utils/candidateColor';
 import { successAlert, errorAlert, confirmAlert, editNameAlert } from '../utils/alerts';
 import { hasToken, ApiError } from '../api/http';
 
@@ -15,9 +16,12 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
   const [checking, setChecking] = useState(true);
   const [loggingIn, setLoggingIn] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [stats, setStats] = useState<Stats | null>(null);
+  const [loadedStats, setLoadedStats] = useState<{ key: string; value: Stats } | null>(null);
+  const refreshRequest = useRef(0);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [filters, setFilters] = useState(defaultFilters);
+  const filterKey = JSON.stringify(filters);
+  const stats = loadedStats?.key === filterKey ? loadedStats.value : null;
   const [newName, setNewName] = useState('');
   const [savingCandidate, setSavingCandidate] = useState(false);
   const [error, setError] = useState('');
@@ -36,13 +40,15 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
   useEffect(() => { void restoreSession(); }, [restoreSession]);
   const refresh = useCallback(async () => {
     if (!username) return;
+    const request = ++refreshRequest.current;
     setRefreshing(true);
     try {
       const [statsResult, candidatesResult] = await Promise.all([getStats(filters), getAdminCandidates()]);
-      setStats(statsResult); setCandidates(candidatesResult); setError('');
-    } catch (e) { if (e instanceof ApiError && e.status === 401) { setUsername(''); setStats(null); setCandidates([]); } setError(e instanceof Error ? e.message : 'No se pudieron cargar los datos'); }
-    finally { setRefreshing(false); }
-  }, [username, filters]);
+      if (request !== refreshRequest.current) return;
+      setLoadedStats({key:filterKey,value:statsResult}); setCandidates(candidatesResult); setError('');
+    } catch (e) { if (request !== refreshRequest.current) return; if (e instanceof ApiError && e.status === 401) { setUsername(''); setLoadedStats(null); setCandidates([]); } setError(e instanceof Error ? e.message : 'No se pudieron cargar los datos'); }
+    finally { if (request === refreshRequest.current) setRefreshing(false); }
+  }, [username, filters, filterKey]);
   useEffect(() => { void refresh(); }, [refresh]);
   async function loginSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setLoggingIn(true); setError('');
@@ -52,7 +58,7 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
   }
   async function logoutClick() {
     if (!await confirmAlert('Cerrar sesión', '¿Deseás salir del panel?')) return;
-    try { await logout(); void successAlert('Sesión cerrada'); } catch { void errorAlert('Sesión local cerrada; no se pudo confirmar la revocación en el servidor.'); } finally { setUsername(''); setStats(null); setCandidates([]); setFilters(defaultFilters); setMapDemo(false); setError(''); }
+    try { await logout(); void successAlert('Sesión cerrada'); } catch { void errorAlert('Sesión local cerrada; no se pudo confirmar la revocación en el servidor.'); } finally { ++refreshRequest.current; setRefreshing(false); setUsername(''); setLoadedStats(null); setCandidates([]); setFilters(defaultFilters); setMapDemo(false); setError(''); }
   }
   async function createCandidate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!newName.trim()) return;
@@ -124,13 +130,15 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
 
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,1fr)]">
       <section className="panel min-w-0 p-5 sm:p-7">
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2 text-lg font-extrabold text-ink"><MapPin size={20} className="text-forest" /> Mapa de Guatemala</div><p className="mt-1 text-xs text-slate-500">Hacé clic sobre un departamento o municipio para filtrar.</p></div><span className="pill bg-red-50 text-red-700">● {mapDemo ? "Simulación" : "Respuestas por zona"}</span></div>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><button type="button" className="btn-secondary text-xs" aria-pressed={mapDemo} onClick={() => setMapDemo(v => !v)}>{mapDemo ? 'Volver a resultados reales' : 'Probar marcador ficticio'}</button>{mapDemo && <span role="status" className="text-xs font-semibold text-amber-800">Simulación del mapa: 1 respuesta ficticia. No se guarda en la base de datos.</span>}</div>
-        <div className="h-[460px] overflow-hidden rounded-2xl bg-slate-50"><GuatemalaMap geo={geo} geoError={geoError} department={filters.department} municipality={filters.municipality} points={stats?.byMunicipality || []} demo={mapDemo} onDepartment={d => setFilters(prev => ({ ...prev, department: d, municipality: '' }))} onMunicipality={(d,m) => setFilters(prev => ({ ...prev, department: d, municipality: m }))} /></div>
-        <div className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-500"><ShieldCheck className="mt-0.5 shrink-0 text-forest" size={15} /><span>Los puntos rojos están ubicados en el centro aproximado del municipio. En resultados reales solo se representan municipios con 5 o más respuestas en el filtro actual. La simulación no modifica los contadores ni las estadísticas. <strong>No son ubicaciones GPS personales.</strong></span></div>
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2 text-lg font-extrabold text-ink"><MapPin size={20} className="text-forest" /> Mapa de Guatemala</div><p className="mt-1 text-xs text-slate-500">Hacé clic sobre un departamento o municipio para filtrar.</p></div><span className="pill bg-slate-100 text-slate-700">● {mapDemo ? "Simulación" : "Respuestas por zona"}</span></div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><button type="button" className="btn-secondary text-xs" aria-pressed={mapDemo} onClick={() => setMapDemo(v => !v)}>{mapDemo ? 'Volver a resultados reales' : 'Probar colores ficticios'}</button>{mapDemo && <span role="status" className="text-xs font-semibold text-amber-800">Simulación del mapa: dos opciones ficticias. No se guarda en la base de datos.</span>}</div>
+        <div className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-600" aria-label="Leyenda de colores">{!mapDemo && candidates.filter(c => !filters.candidateId || String(c.id)===filters.candidateId).map(c => <span key={c.id} className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full" style={{backgroundColor:candidateColor(c.id)}}/>{c.name}</span>)}{!mapDemo && <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-slate-500"/>Total sin desglose</span>}{mapDemo && <span>Rojo: opción ficticia A · Azul: opción ficticia B</span>}</div>
+        {!mapDemo && stats && stats.total > 0 && !stats.byMunicipality.length && <p className="mb-3 rounded-lg bg-slate-100 p-2 text-xs text-slate-600">No hay municipios con el mínimo de respuestas requerido para este filtro.</p>}
+        <div className="h-[460px] overflow-hidden rounded-2xl bg-slate-50"><GuatemalaMap geo={geo} geoError={geoError} department={filters.department} municipality={filters.municipality} points={stats?.byMunicipality || []} candidatePoints={stats?.byMunicipalityCandidate || []} candidates={candidates} demo={mapDemo} onDepartment={d => setFilters(prev => ({ ...prev, department: d, municipality: '' }))} onMunicipality={(d,m) => setFilters(prev => ({ ...prev, department: d, municipality: m }))} /></div>
+        <div className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-500"><ShieldCheck className="mt-0.5 shrink-0 text-forest" size={15} /><span>Cada color representa una opción con al menos 5 respuestas en el municipio. El gris indica un total municipal de al menos 5 sin desglose visible. Los círculos se agrupan en el centro aproximado del municipio; su separación gráfica no representa distancia geográfica. La simulación no modifica las estadísticas. <strong>No son ubicaciones GPS personales.</strong></span></div>
       </section>
       <section className="panel p-6 sm:p-7"><div className="mb-1 flex items-center gap-2 text-lg font-extrabold text-ink"><BarChart3 size={20} className="text-forest" /> Conteo por opción</div><p className="text-xs text-slate-500">Cantidad de respuestas según filtros seleccionados.</p>
-        {stats?.byCandidate.length ? <div className="mt-7 space-y-6">{stats.byCandidate.filter(c => !filters.candidateId || String(c.id) === filters.candidateId).map((c, i) => <div key={c.id}><div className="mb-2 flex items-baseline justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: ['#059669','#10b981','#0d9488','#34d399','#14b8a6'][i % 5] }}/><span className="truncate text-sm font-bold text-ink">{c.name}</span>{!c.active && <span className="text-[10px] text-slate-400">Inactiva</span>}</div><span className="text-sm font-extrabold tabular-nums text-slate-700">{c.total.toLocaleString('es-GT')}</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(c.total / maxTotal) * 100}%` }} /></div></div>)}</div> : <div className="mt-8 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">Agregá opciones para empezar a recibir respuestas.</div>}
+        {stats?.byCandidate.length ? <div className="mt-7 space-y-6">{stats.byCandidate.filter(c => !filters.candidateId || String(c.id) === filters.candidateId).map(c => <div key={c.id}><div className="mb-2 flex items-baseline justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: candidateColor(c.id) }}/><span className="truncate text-sm font-bold text-ink">{c.name}</span>{!c.active && <span className="text-[10px] text-slate-400">Inactiva</span>}</div><span className="text-sm font-extrabold tabular-nums text-slate-700">{c.total.toLocaleString('es-GT')}</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(c.total / maxTotal) * 100}%`, backgroundColor: candidateColor(c.id) }} /></div></div>)}</div> : <div className="mt-8 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">Agregá opciones para empezar a recibir respuestas.</div>}
         <p className="mt-7 border-t border-slate-100 pt-5 text-xs leading-5 text-slate-400">Las barras describen respuestas recibidas, no una proyección electoral ni resultados oficiales.</p>
       </section>
     </div>

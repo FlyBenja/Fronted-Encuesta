@@ -1,9 +1,23 @@
 import { useEffect, useMemo } from 'react';
 import L from 'leaflet';
-import { CircleMarker, GeoJSON, MapContainer, Popup, useMap } from 'react-leaflet';
+import { Marker, GeoJSON, MapContainer, Popup, useMap } from 'react-leaflet';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { departmentOf, municipalityOf, normalize, type AreaFeature, type GeoData } from '../utils/geo';
-import type { AreaCount } from '../types';
+import type { AreaCount, CandidateAreaCount, Candidate } from '../types';
+import { candidateColor } from '../utils/candidateColor';
+
+type Dot = { key: string; color: string; label: string; total: number };
+function dotIcon(dots: Dot[]) {
+  const element = document.createElement('div');
+  element.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap';
+  for (const dot of dots) {
+    const span = document.createElement('span');
+    span.style.cssText = `display:inline-block;width:16px;height:16px;border:2px solid white;border-radius:50%;box-shadow:0 0 0 1px #334155;background:${dot.color}`;
+    element.appendChild(span);
+  }
+  const width = dots.length*20-4;
+  return L.divIcon({className:'',html:element,iconSize:[width,16],iconAnchor:[width/2,8],popupAnchor:[0,-10]});
+}
 
 function MatchBounds({ features, zoomCap }: { features: AreaFeature[]; zoomCap: number }) {
   const map = useMap();
@@ -26,11 +40,13 @@ interface MapProps {
   department: string;
   municipality: string;
   points: AreaCount[];
+  candidatePoints: CandidateAreaCount[];
+  candidates: Candidate[];
   demo?: boolean;
   onDepartment: (department: string) => void;
   onMunicipality: (department: string, municipality: string) => void;
 }
-export default function GuatemalaMap({ geo, geoError, department, municipality, points, demo = false, onDepartment, onMunicipality }: MapProps) {
+export default function GuatemalaMap({ geo, geoError, department, municipality, points, candidatePoints, candidates, demo = false, onDepartment, onMunicipality }: MapProps) {
   const borders = useMemo(() => {
     if (!geo) return [];
     if (!department) return geo.departmentFeatures;
@@ -47,19 +63,24 @@ export default function GuatemalaMap({ geo, geoError, department, municipality, 
   }, [geo, department, municipality]);
   const markers = useMemo(() => {
     if (!geo) return [];
+    const sameArea = (a: AreaCount, b: AreaCount) => normalize(a.department) === normalize(b.department) && normalize(a.municipality) === normalize(b.municipality);
     if (demo) {
-      // Marcador sintético independiente de la API, los candidatos y los votos reales.
       const shape = geo.municipalityFeatures.find(f =>
         department ? normalize(departmentOf(f)) === normalize(department) && (!municipality || normalize(municipalityOf(f)) === normalize(municipality))
         : normalize(departmentOf(f)) === 'guatemala' && normalize(municipalityOf(f)) === 'guatemala');
-      return shape ? [{department: departmentOf(shape), municipality: municipalityOf(shape), total: 1, center: centerOfFeature(shape)}] : [];
+      return shape ? [{ department: departmentOf(shape), municipality: municipalityOf(shape), center: centerOfFeature(shape), dots: [
+        {key:'demo-a',color:candidateColor(1),label:'Opción ficticia A',total:1},
+        {key:'demo-b',color:candidateColor(2),label:'Opción ficticia B',total:1}
+      ] }] : [];
     }
     return points.filter(p => p.total >= 5).flatMap(p => {
       const shape = geo.municipalityFeatures.find(f => normalize(departmentOf(f)) === normalize(p.department) && normalize(municipalityOf(f)) === normalize(p.municipality));
       if (!shape) return [];
-      return [{ ...p, center: centerOfFeature(shape) }];
+      const dots: Dot[] = candidatePoints.filter(c => c.total >= 5 && sameArea(c,p)).map(c => ({key:String(c.candidateId),color:candidateColor(c.candidateId),label:candidates.find(v=>v.id===c.candidateId)?.name ?? 'Opción',total:c.total}));
+      if (!dots.length) dots.push({key:'aggregate',color:'#64748b',label:'Total municipal sin desglose visible',total:p.total});
+      return [{ ...p, center: centerOfFeature(shape), dots }];
     });
-  }, [geo, points, demo, department, municipality]);
+  }, [geo, points, candidatePoints, candidates, demo, department, municipality]);
 
   const borderCollection: FeatureCollection<Geometry> = { type: 'FeatureCollection', features: borders };
 
@@ -85,8 +106,8 @@ export default function GuatemalaMap({ geo, geoError, department, municipality, 
         layer.on('click', () => department ? onMunicipality(d, m) : onDepartment(d));
       }}
     />
-    {markers.map(p => <CircleMarker key={`${p.department}:${p.municipality}`} center={p.center} radius={Math.min(19, 7 + Math.sqrt(p.total) * 1.6)} pathOptions={{ color: '#991b1b', weight: 2.5, fillColor: '#ef4444', fillOpacity: .9 }}>
-      <Popup><div className="space-y-1"><strong>{p.municipality}, {p.department}</strong><div>{demo ? 'Simulación: 1 respuesta ficticia' : `${p.total} respuestas agregadas`}</div><small>No corresponde a ubicaciones individuales.</small></div></Popup>
-    </CircleMarker>)}
+    {markers.map(p => <Marker key={`${p.department}:${p.municipality}`} position={p.center} icon={dotIcon(p.dots)}>
+      <Popup><div className="space-y-2"><strong>{p.municipality}, {p.department}</strong>{demo && <div>Simulación sin datos reales</div>}{p.dots.map(d => <div key={d.key} className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{backgroundColor:d.color}}/><span>{d.label}: {d.total} {d.total===1?'respuesta':'respuestas'}</span></div>)}<small>Punto central aproximado de la zona; no representa ubicaciones individuales.</small></div></Popup>
+    </Marker>)}
   </MapContainer>;
 }

@@ -26,3 +26,9 @@ Un solo formulario visible y botón «Enviar respuesta», ubicación general reu
 
 ## Actualización v2.4 — mapa, consentimiento y ubicación
 Compatible con el backend 2.3.0 sin modificaciones. El botón de envío está deshabilitado hasta marcar el consentimiento; el backend mantiene su validación obligatoria. Los marcadores municipales reales se muestran en rojo con el mínimo de cinco respuestas del servidor. El botón «Probar marcador ficticio» permite visualizar un marcador de una respuesta sintética sin consultar votos individuales ni escribir en PostgreSQL. La simulación solo afecta el mapa. La ubicación se solicita durante la interacción, distingue permiso denegado, posición no disponible y timeout, y permite reintentar desmarcando y marcando la casilla. HTTPS y permiso del dispositivo son necesarios; no se almacenan ni transmiten coordenadas GPS. La selección manual sigue disponible. Probar en el teléfono con permiso concedido y denegado y verificar el botón deshabilitado al desmarcar.
+
+## Versión 2.5.0
+- Mapa por opción con colores estables a partir del ID; se muestran grupos de al menos cinco respuestas por municipio y opción. Los grupos menores no generan marcadores individuales. Un total municipal agregado sin desglose puede verse en gris.
+- El modo de prueba muestra dos opciones ficticias, sin escribir datos.
+- Ubicación opcional del navegador con reintento explícito y diagnóstico de permisos. Solo se usa localmente para sugerir municipio. No se transmiten coordenadas ni se crean vínculos con datos personales.
+- Desplegar primero el backend y luego el frontend; no se requieren migraciones ni nuevas variables de entorno.
