@@ -15,7 +15,7 @@ export default function Contact() {
   const [locating,setLocating] = useState(false);
   const [busy,setBusy] = useState(false);
   const request = useRef(0); const submitLock = useRef(false);
-  useEffect(()=>()=>{request.current++;},[]);
+  useEffect(() => { return () => { request.current += 1; }; }, []);
   function clearLocation(){request.current++;setCoordinates(null);setAccuracy(null);setLocating(false);setMessage('');}
   function locate(){
     if(!locationConsent || busy) return;
