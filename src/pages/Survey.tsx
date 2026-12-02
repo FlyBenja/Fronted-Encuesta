@@ -25,7 +25,6 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
   const [contactWarning, setContactWarning] = useState('');
   const locationRequest = useRef(0);
   const submitLock = useRef(false);
-  const areaRevision = useRef(0);
   const [sending, setSending] = useState(false);
   const hasContact = Object.values(contact).some(value => value.trim() !== '');
   const [done, setDone] = useState(false);
@@ -39,13 +38,6 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
   }
   useEffect(() => { void loadCandidates(); }, []);
   useEffect(() => () => { locationRequest.current++; }, []);
-  function changeConsent(checked: boolean) {
-    setConsentSurvey(checked);
-    ++locationRequest.current;
-    setLocating(false); setLocationMessage('');
-    if (!checked) return;
-    requestLocation();
-  }
   function requestLocation() {
     const request = ++locationRequest.current;
     setLocating(false); setLocationMessage(''); setError('');
@@ -56,7 +48,6 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
     if ((policy.permissionsPolicy ?? policy.featurePolicy)?.allowsFeature('geolocation') === false) {
       setLocationMessage('La página bloquea la ubicación mediante Permissions-Policy. Abrí el sitio publicado directamente o elegí tu municipio manualmente.'); return;
     }
-    const revision = areaRevision.current;
     setLocating(true); setLocationMessage('Consultando ubicación para sugerir el municipio...');
     // Solicitar permiso directamente durante la acción del usuario, incluso si el mapa aún está cargando.
     navigator.geolocation.getCurrentPosition(async position => {
@@ -67,12 +58,7 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
         // Las coordenadas se usan exclusivamente en el navegador y nunca salen de este callback.
         const area = locateMunicipality(data, position.coords.longitude, position.coords.latitude);
         if (!area) { setLocationMessage('Ubicación disponible, pero no se pudo identificar el municipio. Usá tu selección manual.'); return; }
-        if (revision === areaRevision.current && !department && !municipality) {
-          setDepartment(area.department); setMunicipality(area.municipality);
-          setLocationMessage('Municipio sugerido por el dispositivo. Revisalo antes de enviar.');
-        } else {
-          setLocationMessage(`Ubicación general sugerida: ${area.municipality}, ${area.department}. Conservamos tu selección manual; podés corregirla.`);
-        }
+        setLocationMessage(`Municipio sugerido: ${area.municipality}, ${area.department}. No se cambió tu selección. Si coincide, elegilo en los campos de la encuesta.`);
       } catch {
         if (request === locationRequest.current) setLocationMessage('No se pudieron cargar los límites municipales. Usá tu selección manual.');
       } finally {
@@ -136,29 +122,27 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
         </div> : <>
           <form onSubmit={handleSubmit} className="space-y-8 px-7 py-8 sm:px-9">
             <div>
-              <div className="mb-5 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-mint text-forest"><MapPin size={18} /></span><h3 className="text-base font-extrabold text-ink">01. Tu ubicación general</h3></div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label><span className="field-label">Departamento *</span><select className="field" required value={department} onChange={e => { areaRevision.current++; setDepartment(e.target.value); setMunicipality(''); }}><option value="">Seleccioná uno</option>{DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}</select></label>
-                <label><span className="field-label">Municipio *</span>{municipalities.length ? <select className="field" required value={municipality} onChange={e => { areaRevision.current++; setMunicipality(e.target.value); }} disabled={!department}><option value="">Seleccioná uno</option>{municipalities.map(m => <option key={m} value={m}>{m}</option>)}</select> : <input className="field" required value={municipality} onChange={e => { areaRevision.current++; setMunicipality(e.target.value); }} maxLength={100} placeholder={department ? 'Escribí tu municipio' : 'Seleccioná departamento'} disabled={!department} />}</label>
-              </div>
-              {geoError && <p className="mt-3 text-xs text-amber-700">{geoError}</p>}
-            </div>
-            <div className="border-t border-slate-100 pt-7">
-              <div className="mb-5 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-mint text-forest"><Vote size={18} /></span><h3 className="text-base font-extrabold text-ink">02. Tu preferencia</h3></div>
+              <div className="mb-5 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-mint text-forest"><Vote size={18} /></span><h3 className="text-base font-extrabold text-ink">Tu preferencia</h3></div>
               <label><span className="field-label">¿Por cuál de las siguientes personas tenés intención de votar? *</span><select className="field" required disabled={candidateStatus !== 'ready'} value={candidateId} onChange={e => setCandidateId(e.target.value)}><option value="">Elegí una opción</option>{candidates.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
               {candidateStatus === 'loading' && <p className="mt-3 text-xs text-slate-500">Conectando con el servidor; el plan gratuito puede tardar al iniciar...</p>}
               {candidateStatus === 'error' && <div className="mt-3 rounded-xl bg-red-50 px-4 py-3 text-xs text-red-700">No se pudo cargar el listado desde la API. <button type="button" className="font-bold underline" onClick={() => void loadCandidates()}>Reintentar</button></div>}
               {candidateStatus === 'ready' && candidates.length === 0 && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs text-amber-800">Todavía no hay opciones disponibles. Un administrador debe agregarlas primero.</p>}
+              <div className="mt-5"><p className="mb-3 text-xs text-slate-500">Elegí manualmente el departamento y municipio para el conteo agregado.</p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label><span className="field-label">Departamento *</span><select className="field" required value={department} onChange={e => { setDepartment(e.target.value); setMunicipality(''); }}><option value="">Seleccioná uno</option>{DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}</select></label>
+                <label><span className="field-label">Municipio *</span>{municipalities.length ? <select className="field" required value={municipality} onChange={e => { setMunicipality(e.target.value); }} disabled={!department}><option value="">Seleccioná uno</option>{municipalities.map(m => <option key={m} value={m}>{m}</option>)}</select> : <input className="field" required value={municipality} onChange={e => { setMunicipality(e.target.value); }} maxLength={100} placeholder={department ? 'Escribí tu municipio' : 'Seleccioná departamento'} disabled={!department} />}</label>
+              </div>
+              {geoError && <p className="mt-3 text-xs text-amber-700">{geoError}</p>}
+              </div>
             </div>
             <div className="border-t border-slate-100 pt-7">
               <h3 className="text-xl font-extrabold text-ink">Registro voluntario de contacto</h3>
               <p className="my-3 text-sm text-slate-600">Opcional. Si completás estos datos, se guardarán por separado de tu preferencia electoral, utilizando el departamento y municipio de arriba.</p>
-              <div className="grid gap-4 sm:grid-cols-2">{contactFields.map(field => <label key={field.key}><span className="field-label">{field.label}</span><input className="field" required={hasContact} maxLength={field.max} type={field.key==='phone'?'tel':'text'} value={contact[field.key]} onChange={e=>setContact(prev=>({...prev,[field.key]:e.target.value}))}/></label>)}</div>
+              <div className="grid gap-4 sm:grid-cols-2">{contactFields.map(field => <label key={field.key}><span className="field-label">{field.label}</span><input className="field" required={hasContact} maxLength={field.max} type={field.key==='phone'?'tel':'text'} value={contact[field.key]} onChange={e=>setContact(prev=>({...prev,[field.key]:e.target.value}))}/></label>)}<div><span className="field-label">Ubicación general (opcional)</span><button type="button" className="btn-secondary w-full" disabled={locating || sending} onClick={requestLocation}><MapPin size={16}/>{locating ? 'Consultando…' : 'Sugerir municipio'}</button></div></div>
+              {locationMessage && <p role="status" className="mt-3 text-sm text-slate-600">{locationMessage}</p>}
             </div>
             <div className="border-t border-slate-100 pt-6">
-              <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" required className="mt-1 h-4 w-4 accent-emerald-700" checked={consentSurvey} onChange={e => changeConsent(e.target.checked)} /><span className="text-sm leading-6 text-slate-600">Confirmo que respondo voluntariamente y autorizo el conteo agregado de mi respuesta y el registro separado de los datos de contacto que decida proporcionar. Al marcar esta casilla, el navegador podrá solicitar ubicación para sugerir mi municipio. *</span></label>
-              {locationMessage && <p role="status" className="mt-3 text-sm text-slate-600">{locationMessage}</p>}
-              {consentSurvey && !locating && <button type="button" className="mt-3 text-sm font-semibold text-forest underline" onClick={requestLocation}>Solicitar ubicación nuevamente (opcional)</button>}
+              <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" required className="mt-1 h-4 w-4 accent-emerald-700" checked={consentSurvey} onChange={e => setConsentSurvey(e.target.checked)} /><span className="text-sm leading-6 text-slate-600">Confirmo que respondo voluntariamente y autorizo el conteo agregado de mi respuesta y el registro separado de los datos de contacto que decida proporcionar. *</span></label>
               {error && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
               {!consentSurvey && <p className="mt-3 text-xs text-slate-500">Marcá la casilla para habilitar el envío.</p>}
               <button className="btn-primary mt-7 w-full py-4" type="submit" disabled={!consentSurvey || sending || locating || candidateStatus !== 'ready' || candidates.length === 0}>{sending ? 'Registrando...' : locating ? 'Consultando ubicación...' : 'Enviar respuesta'} <ArrowRight size={18} /></button>
