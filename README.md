@@ -1,22 +1,12 @@
-# Frontend Encuesta v2.8.0
+# Frontend Pulso Ciudadano GT v3.0.0
 
-Compatible con backend PostgreSQL v2.5.0. Render y Neon permanecen iguales.
+React, TypeScript, Tailwind y Vite. Compatible con Backend v3.0.0.
+- Encuesta: opción, consentimiento y envío agregado, sin departamento, municipio ni ubicación.
+- Contacto: página independiente `#/contact`; autorización específica y botón Obtener mi ubicación actual. Usa Geolocation API del navegador, alta precisión y sin servicios externos de geocodificación. Permite continuar sin ubicación y quitarla antes de enviar. El navegador decide la precisión y solicita permiso. No se comparten datos con la encuesta.
+- Administración: conteos generales por opción y cantidad de contactos, sin mapa geográfico ni datos personales.
 
-- Formulario: preferencia con departamento/municipio manuales, contacto opcional y una confirmación. El botón Sugerir municipio usa ubicación exclusivamente en el navegador, sin cambiar los selectores ni guardar coordenadas.
-- Mapa: MapLibre GL JS + OpenFreeMap Liberty, sin API key. Límites MINFIN BI, conteos agregados (mínimo 5), colores por opción y pictogramas de cantidad. Requiere Internet y WebGL.
-- No se envía ni almacena ubicación GPS individual.
-
-## Instalación y despliegue
-
-Configurar VITE_API_URL con la URL HTTPS real de Render (sin /api).
-
-```sh
-npm install
-npm run build
-```
-
-Netlify usa `netlify.toml`. Publicar `dist`. Node 22. No se necesitan las variables de Google Maps.
+## Netlify
+Configurar `VITE_API_URL` con la URL HTTPS de Render sin `/api`. Node 22. Ejecutar `npm install` y `npm run build`; publicar `dist`. `netlify.toml` permite geolocalización únicamente del sitio. El dominio publicado debe usar HTTPS; localhost también permite pruebas. Guardá el lock regenerado si se actualiza.
 
 ## Pruebas
-
-Validar compilación, sesión al recargar, permisos de ubicación, selección manual, mapa, filtros y leyenda con datos ficticios en una instancia de pruebas. El mapa carga recursos de OpenFreeMap y límites geográficos externos.
+`npm run typecheck`; `npm run build`. Probar con datos ficticios en una instancia de pruebas: encuesta sin contacto, contacto sin ubicación, permiso concedido y denegado, quitar ubicación, revisar precisión, confirmar consentimiento y revisar Neon. No hay garantía de exactitud GPS, especialmente en computadoras de escritorio.
