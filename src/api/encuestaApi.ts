@@ -26,3 +26,6 @@ export const getStats = (filters: { department: string; municipality: string; ca
   if (filters.candidateId) params.set('candidateId', filters.candidateId);
   return api<Stats>(`/admin/stats?${params}`);
 };
+
+export const renameCandidate = (id: number, name: string) => api<Candidate>(`/admin/candidates/${id}`, { method: 'PUT', body: JSON.stringify({ name }) });
+export const deleteCandidate = (id: number) => api<{ok: boolean}>(`/admin/candidates/${id}`, { method: 'DELETE' });

@@ -14,3 +14,5 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .panel { @apply bg-white border border-slate-100 shadow-soft rounded-3xl; }
 .leaflet-container { width: 100%; height: 100%; border-radius: 18px; z-index: 0; font: inherit; }
 .leaflet-popup-content-wrapper { border-radius: 14px; }
+
+.leaflet-container { background: #e9f2f1; }

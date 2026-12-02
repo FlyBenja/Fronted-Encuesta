@@ -1,7 +1,9 @@
 import { API_BASE_URL } from '../config/api';
-// JWT solo en memoria: no se expone en localStorage, sessionStorage ni cookies.
-let accessToken: string | null = null;
-export const setToken = (token: string | null) => { accessToken = token; };
+// JWT por pestaña: sobrevive F5, se elimina al cerrar sesión o recibir 401.
+const TOKEN_KEY = 'pulso.admin.jwt.v2';
+function restoreToken(): string | null { try { return sessionStorage.getItem(TOKEN_KEY); } catch { return null; } }
+let accessToken: string | null = restoreToken();
+export const setToken = (token: string | null) => { accessToken = token; try { if (token) sessionStorage.setItem(TOKEN_KEY, token); else sessionStorage.removeItem(TOKEN_KEY); } catch { /* almacenamiento no disponible */ } };
 export const hasToken = () => accessToken !== null;
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
 export async function api<T>(url: string, options?: RequestInit): Promise<T> {
@@ -13,6 +15,7 @@ export async function api<T>(url: string, options?: RequestInit): Promise<T> {
   try {
     response = await fetch(`${API_BASE_URL}${url}`, { ...options, credentials: 'omit', headers, cache: 'no-store' });
   } catch { throw new Error('No se pudo conectar con el servidor. Revisá tu conexión o intentá más tarde.'); }
+  if (protectedRoute && response.status === 401) setToken(null);
   let json: unknown;
   try { json = await response.json(); } catch {
     throw new ApiError('El servidor no devolvió una respuesta de la API. Puede estar iniciando; intentá de nuevo.', response.status);

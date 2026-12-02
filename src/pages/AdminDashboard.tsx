@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Activity, ArrowRight, BarChart3, CheckCircle2, Eye, EyeOff, Filter, LayoutDashboard, LockKeyhole, LogOut, MapPin, Plus, RefreshCw, ShieldCheck, Users, Vote } from 'lucide-react';
-import { addCandidate, getAdminCandidates, getStats, login, logout, me, setActive } from '../api/encuestaApi';
+import { Activity, ArrowRight, BarChart3, CheckCircle2, Eye, EyeOff, Filter, LayoutDashboard, LockKeyhole, LogOut, MapPin, Pencil, Plus, Trash2, RefreshCw, ShieldCheck, Users, Vote } from 'lucide-react';
+import { addCandidate, getAdminCandidates, getStats, login, logout, me, setActive, renameCandidate, deleteCandidate } from '../api/encuestaApi';
 import { DEPARTMENTS, municipalityOptions, type GeoData } from '../utils/geo';
 import type { Candidate, Stats } from '../types';
 import GuatemalaMap from '../components/GuatemalaMap';
-import { successAlert, errorAlert, confirmAlert } from '../utils/alerts';
+import { successAlert, errorAlert, confirmAlert, editNameAlert } from '../utils/alerts';
 import { hasToken, ApiError } from '../api/http';
 
 const defaultFilters = { department: '', municipality: '', candidateId: '' };
@@ -25,7 +25,14 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
   const [refreshing, setRefreshing] = useState(false);
   const municipalities = useMemo(() => municipalityOptions(geo, filters.department), [geo, filters.department]);
 
-  useEffect(() => { if (!hasToken()) { setChecking(false); return; } me().then(response => setUsername(response.username)).catch(() => undefined).finally(() => setChecking(false)); }, []);
+  const restoreSession = useCallback(async () => {
+    if (!hasToken()) { setChecking(false); return; }
+    setChecking(true); setError('');
+    try { const response = await me(); setUsername(response.username); }
+    catch (e) { setUsername(''); setError(e instanceof ApiError && e.status === 401 ? 'Tu sesión venció. Iniciá sesión nuevamente.' : 'No se pudo validar la sesión. Reintentá cuando el servidor esté disponible.'); }
+    finally { setChecking(false); }
+  }, []);
+  useEffect(() => { void restoreSession(); }, [restoreSession]);
   const refresh = useCallback(async () => {
     if (!username) return;
     setRefreshing(true);
@@ -59,6 +66,21 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
     try { await setActive(c.id, !c.active); setNotice('Disponibilidad actualizada.'); void successAlert('Disponibilidad actualizada'); await refresh(); }
     catch (e) { const msg=e instanceof Error ? e.message : 'No se pudo actualizar'; setError(msg); void errorAlert(msg); }
   }
+  async function editCandidate(c: Candidate) {
+    const name = await editNameAlert(c.name);
+    if (name === null || name === c.name) return;
+    setSavingCandidate(true); setError(''); setNotice('');
+    try { await renameCandidate(c.id, name); setNotice('Nombre actualizado.'); await refresh(); void successAlert('Opción actualizada'); }
+    catch(e) { const msg = e instanceof Error ? e.message : 'No se pudo editar'; setError(msg); void errorAlert(msg); }
+    finally { setSavingCandidate(false); }
+  }
+  async function removeCandidate(c: Candidate) {
+    if (!await confirmAlert('Eliminar opción', `¿Eliminar ${c.name}? Solo se permite eliminar opciones sin respuestas registradas.`)) return;
+    setSavingCandidate(true); setError(''); setNotice('');
+    try { await deleteCandidate(c.id); setNotice('Opción eliminada.'); if (filters.candidateId === String(c.id)) setFilters(prev => ({ ...prev, candidateId: '' })); else await refresh(); void successAlert('Opción eliminada'); }
+    catch(e) { const msg = e instanceof Error ? e.message : 'No se pudo eliminar'; setError(msg); void errorAlert(msg); }
+    finally { setSavingCandidate(false); }
+  }
   const activeCount = candidates.filter(c => c.active).length;
   const maxTotal = Math.max(1, ...(stats?.byCandidate.map(c => c.total) || []));
 
@@ -70,6 +92,7 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
         <label className="block"><span className="field-label">Usuario</span><input className="field" autoComplete="username" required value={loginName} onChange={e => setLoginName(e.target.value)} /></label>
         <label className="block"><span className="field-label">Contraseña</span><div className="relative"><input type={showPassword ? 'text' : 'password'} className="field pr-12" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /><button type="button" title={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'} onClick={() => setShowPassword(v => !v)} className="absolute right-3 top-3 text-slate-400 hover:text-slate-800">{showPassword ? <EyeOff size={19} /> : <Eye size={19} />}</button></div></label>
         {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {hasToken() && <button type="button" className="btn-secondary w-full" onClick={() => void restoreSession()}>Reintentar sesión existente</button>}
         <button className="btn-primary w-full" disabled={loggingIn}>{loggingIn ? 'Verificando...' : 'Entrar al panel'} <ArrowRight size={17} /></button>
         <div className="flex justify-center gap-2 text-xs text-slate-400"><ShieldCheck size={14} /> Sesión privada y protegida</div>
       </form>
@@ -111,9 +134,9 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
     </div>
 
     <div className="grid gap-6 lg:grid-cols-2">
-      <section className="panel p-6 sm:p-8"><div className="flex items-center gap-2 text-lg font-extrabold text-ink"><Plus className="text-forest" size={20} /> Administrar opciones</div><p className="mt-1 text-sm text-slate-500">Agregá o desactivá personas en el seleccionador público.</p>
+      <section className="panel p-6 sm:p-8"><div className="flex items-center gap-2 text-lg font-extrabold text-ink"><Plus className="text-forest" size={20} /> Administrar opciones</div><p className="mt-1 text-sm text-slate-500">Agregá, editá, activá, desactivá o eliminá opciones sin respuestas.</p>
         <form onSubmit={createCandidate} className="mt-6 flex gap-2"><input className="field min-w-0 flex-1" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Nombre de la persona" maxLength={90} required /><button className="btn-primary shrink-0 px-4" disabled={savingCandidate}><Plus size={18} /> Agregar</button></form>
-        <div className="mt-5 max-h-[300px] space-y-2 overflow-y-auto">{candidates.map(c => <div key={c.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-4 py-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{c.name}</p><p className={`text-xs ${c.active ? 'text-emerald-600' : 'text-slate-400'}`}>{c.active ? 'Habilitada' : 'Desactivada'}</p></div><button className="btn-secondary shrink-0 px-3 py-2 text-xs" onClick={() => void toggleCandidate(c)} title={c.active ? 'Desactivar' : 'Activar'}>{c.active ? <EyeOff size={14} /> : <Eye size={14} />}{c.active ? 'Desactivar' : 'Activar'}</button></div>)}{candidates.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Todavía no hay opciones registradas.</p>}</div>
+        <div className="mt-5 max-h-[300px] space-y-2 overflow-y-auto">{candidates.map(c => <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 px-4 py-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{c.name}</p><p className={`text-xs ${c.active ? 'text-emerald-600' : 'text-slate-400'}`}>{c.active ? 'Habilitada' : 'Desactivada'}</p></div><div className="flex flex-wrap gap-1.5"><button className="btn-secondary shrink-0 px-3 py-2 text-xs" disabled={savingCandidate} onClick={() => void editCandidate(c)} title="Editar"><Pencil size={14}/> Editar</button><button className="btn-secondary shrink-0 px-3 py-2 text-xs" disabled={savingCandidate} onClick={() => void toggleCandidate(c)} title={c.active ? 'Desactivar' : 'Activar'}>{c.active ? <EyeOff size={14} /> : <Eye size={14} />}{c.active ? 'Desactivar' : 'Activar'}</button><button className="btn-secondary shrink-0 px-3 py-2 text-xs text-red-700" disabled={savingCandidate} onClick={() => void removeCandidate(c)} title="Eliminar"><Trash2 size={14}/> Eliminar</button></div></div>)}{candidates.length === 0 && <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">Todavía no hay opciones registradas.</p>}</div>
       </section>
       <section className="panel p-6 sm:p-8"><div className="flex items-center gap-2 text-lg font-extrabold text-ink"><MapPin className="text-forest" size={20} /> Distribución por departamento</div><p className="mt-1 text-sm text-slate-500">Totales agregados en la selección actual.</p>
         <div className="mt-6 max-h-[340px] divide-y divide-slate-100 overflow-y-auto">{stats?.byDepartment.length ? stats.byDepartment.map(d => <div className="flex justify-between gap-3 py-3 text-sm" key={d.department}><span className="font-medium text-slate-700">{d.department}</span><span className="font-extrabold tabular-nums text-forest">{d.total.toLocaleString('es-GT')}</span></div>) : <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No hay registros para estos filtros.</p>}</div>

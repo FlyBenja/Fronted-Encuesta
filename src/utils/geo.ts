@@ -66,3 +66,27 @@ export function municipalityOptions(geo: GeoData | null, department: string): st
     .map(municipalityOf).filter(Boolean))]
     .sort((a,b) => a.localeCompare(b,'es'));
 }
+
+// Identificación local por polígonos GeoJSON. No realiza solicitudes de red.
+function insideRing(x: number, y: number, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi,yi] = ring[i], [xj,yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < (xj-xi)*(y-yi)/(yj-yi)+xi) inside = !inside;
+  }
+  return inside;
+}
+function insidePolygon(x: number, y: number, rings: number[][][]): boolean {
+  return rings.length > 0 && insideRing(x,y,rings[0]) && !rings.slice(1).some(ring => insideRing(x,y,ring));
+}
+export function locateMunicipality(geo: GeoData, longitude: number, latitude: number): {department:string;municipality:string} | null {
+  for (const f of geo.municipalityFeatures) {
+    const g = f.geometry;
+    if (!g) continue;
+    const match = g.type === 'Polygon' ? insidePolygon(longitude,latitude,g.coordinates) : g.type === 'MultiPolygon' && g.coordinates.some(p=>insidePolygon(longitude,latitude,p));
+    if (!match) continue;
+    const department = departmentOf(f), municipality = municipalityOf(f);
+    if (department && municipality && DEPARTMENTS.some(d=>d===department)) return {department,municipality};
+  }
+  return null;
+}

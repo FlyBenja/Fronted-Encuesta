@@ -1,4 +1,4 @@
-# Frontend Encuesta Guatemala — producción v2.1
+# Frontend Encuesta Guatemala — producción v2.3
 React + TypeScript + Tailwind + Leaflet + SweetAlert2. Independiente del backend, sin workspaces.
 
 ## Netlify
@@ -6,9 +6,9 @@ React + TypeScript + Tailwind + Leaflet + SweetAlert2. Independiente del backend
 2. Importá el repositorio en Netlify. Build command: `npm run build`; publish directory: `dist`; Node 22. No fijes NODE_ENV=production durante la instalación de dependencias de compilación.
 3. En Environment variables, agregá `VITE_API_URL=https://TU-BACKEND.onrender.com` (URL real de Render, sin necesidad de `/api`). Es la única variable del frontend. Las variables VITE_* son públicas: nunca pongas ADMIN_PASSWORD, SESSION_SECRET ni JWT_SECRET acá.
 4. Copiá la URL HTTPS definitiva de Netlify y configurala como `FRONTEND_ORIGIN` en Render. Redesplegá el backend y el frontend si cambiaste sus variables. La compilación de producción exige una URL HTTPS válida de la API.
-5. Abrí la página y entrá a Administración con las credenciales configuradas en Render. Agregá opciones y probá encuestas ficticias. El JWT se guarda solo en memoria, por lo que recargar la página vuelve a pedir login. Las solicitudes admin envían Authorization: Bearer automáticamente. SweetAlert2 confirma envío, inicio/cierre de sesión, alta y cambios de disponibilidad; muestra errores de operación.
+5. Abrí la página y entrá a Administración con las credenciales configuradas en Render. Agregá opciones y probá encuestas ficticias. El JWT se guarda en sessionStorage durante la sesión de la pestaña. F5 conserva el token y la ruta #/admin; el servidor valida el token con /admin/me. Se elimina al salir o recibir 401. sessionStorage es accesible a JavaScript; evitá inyectar HTML y revisá XSS antes de publicar. Las solicitudes admin envían Authorization: Bearer automáticamente. SweetAlert2 confirma envío, inicio/cierre de sesión, alta, edición, eliminación y cambios de disponibilidad; muestra errores de operación.
 
-El mapa usa límites externos del repositorio minfin-bi/mapas y teselas OpenStreetMap, por lo que necesita conectividad. Las respuestas solo guardan conteos agregados por municipio; los datos de contacto se envían desde otra pantalla voluntaria, sin candidato ni ID de voto. No se solicita GPS.
+El mapa usa límites externos del repositorio minfin-bi/mapas como polígonos vectoriales, sin teselas OpenStreetMap. Sigue necesitando conectividad para descargar los límites. Las respuestas solo guardan conteos agregados por municipio; los datos de contacto se envían desde una sección voluntaria en la misma página, con envío HTTP independiente y confirmación común explícita, sin candidato ni ID de voto. Se puede solicitar geolocalización del navegador para sugerir el municipio localmente; no se transmiten ni guardan coordenadas.
 
 ## Local
 Con el backend en desarrollo en localhost:4000, ejecutá `npm install` y `npm run dev`. Sin `.env`, Vite usa un proxy local `/api`. Si preferís URL directa, creá `.env.local` con `VITE_API_URL=http://127.0.0.1:4000`. El servidor admite localhost:5173 en desarrollo. `npm run typecheck` valida TypeScript. Para build de producción, necesitás la URL HTTPS real en el entorno (o `.env.local`).
@@ -17,3 +17,9 @@ No publiques la aplicación con datos reales hasta terminar pruebas integrales, 
 
 ## Actualización v2.1 — Render Free
 La API ahora utiliza PostgreSQL externo (Neon), pero su contrato HTTP permanece igual. Conservá `VITE_API_URL` que ya configuraste en Netlify; no agregues DATABASE_URL al frontend. La pantalla de encuesta distingue carga, falta de conexión y listado vacío, y permite reintentar la carga. No se reenvían automáticamente encuestas POST, para evitar duplicados. Se conserva la corrección de tipado GeoJSON, JWT Bearer y SweetAlert2. Si Render está dormido, esperá a que responda y reintentá. Para probar, `npm run build` con la variable VITE_API_URL HTTPS real.
+
+## Actualización v2.2
+Desplegá primero el backend 2.2.0 para habilitar PUT y DELETE. Conservá VITE_API_URL actual si Render no cambia de dominio. Administración: /#/admin. En la encuesta se muestran dos formularios independientes en una misma tarjeta; no hay una solicitud conjunta. Solo se pueden eliminar opciones sin respuestas. Editar corrige el nombre, no sustituye la identidad del candidato.
+
+## Actualización v2.3 — formulario único
+Un solo formulario visible y botón «Enviar respuesta», ubicación general reutilizada y contacto opcional (todos los campos o ninguno). La confirmación describe ambos usos y la consulta local de ubicación. El navegador puede pedir permiso al marcarla, si los límites geográficos están disponibles; si se deniega, se continúa manualmente. No se transmiten coordenadas ni se relacionan los contactos con opciones electorales. Dos peticiones independientes: primero encuesta y, si fue confirmada, contacto opcional. Si falla el contacto, se informa que la encuesta se registró y que el contacto no está confirmado; no se reenvía el voto. Si se pierde la respuesta HTTP del servidor, no se puede garantizar que el envío no haya sido aplicado; no hay reintentos automáticos ni garantía de idempotencia. No hay cambios de tablas ni variables de entorno. Netlify permite geolocation=(self) para el cálculo local. Probar con datos ficticios: permiso concedido/denegado, contacto vacío/completo, fallo de contacto, F5 admin y mapa.

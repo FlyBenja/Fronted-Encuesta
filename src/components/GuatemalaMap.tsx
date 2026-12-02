@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import L from 'leaflet';
-import { CircleMarker, GeoJSON, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet';
+import { CircleMarker, GeoJSON, MapContainer, Popup, useMap } from 'react-leaflet';
 import type { FeatureCollection, Geometry } from 'geojson';
 import { departmentOf, municipalityOf, normalize, type AreaFeature, type GeoData } from '../utils/geo';
 import type { AreaCount } from '../types';
@@ -56,16 +56,16 @@ export default function GuatemalaMap({ geo, geoError, department, municipality, 
   const borderCollection: FeatureCollection<Geometry> = { type: 'FeatureCollection', features: borders };
 
   if (!geo) return <div className="flex h-full min-h-[430px] items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">{geoError || 'Cargando límites geográficos de Guatemala...'}</div>;
-  return <MapContainer center={[15.35, -90.4]} zoom={7} scrollWheelZoom={false} minZoom={6} className="h-full min-h-[430px]">
-    <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+  return <MapContainer center={[15.35, -90.4]} zoom={7} scrollWheelZoom={false} minZoom={5} maxZoom={12} className="h-full min-h-[430px]">
     <MatchBounds features={focusFeatures} zoomCap={municipality ? 12 : department ? 9 : 7} />
     <GeoJSON
       key={`${department}-${municipality}-${borders.length}`}
       data={borderCollection}
+      attribution='Límites: <a href="https://github.com/minfin-bi/mapas">MINFIN BI</a>'
       style={f => {
         const item = f as AreaFeature;
         const selected = department && municipality && normalize(municipalityOf(item)) === normalize(municipality);
-        return { color: selected ? '#047857' : '#2c7a66', weight: selected ? 3 : 1.2, fillColor: selected ? '#6ee7b7' : '#c6ebdc', fillOpacity: selected ? 0.38 : 0.2 };
+        return { color: selected ? '#047857' : '#2c7a66', weight: selected ? 3 : 1.2, fillColor: selected ? '#6ee7b7' : '#c6ebdc', fillOpacity: selected ? 0.85 : 0.65 };
       }}
       onEachFeature={(f, layer) => {
         const item = f as AreaFeature;
