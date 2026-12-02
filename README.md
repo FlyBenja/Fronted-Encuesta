@@ -1,4 +1,4 @@
-# Frontend Encuesta Guatemala — producción v2.3
+# Frontend Encuesta Guatemala — producción v2.7
 React + TypeScript + Tailwind + Leaflet + SweetAlert2. Independiente del backend, sin workspaces.
 
 ## Netlify
@@ -32,3 +32,23 @@ Compatible con el backend 2.3.0 sin modificaciones. El botón de envío está de
 - El modo de prueba muestra dos opciones ficticias, sin escribir datos.
 - Ubicación opcional del navegador con reintento explícito y diagnóstico de permisos. Solo se usa localmente para sugerir municipio. No se transmiten coordenadas ni se crean vínculos con datos personales.
 - Desplegar primero el backend y luego el frontend; no se requieren migraciones ni nuevas variables de entorno.
+
+## Versión 2.6.0
+Compatible con backend 2.5.0. Se elimina el modo de simulación. Cada marcador municipal contiene pictogramas de conteo por color (hasta 20 círculos por grupo y total numérico exacto; no representan posiciones individuales). Se conserva el mínimo de cinco respuestas del servidor y la geolocalización local, sin persistir GPS. No hay migraciones ni cambios de entorno.
+
+
+## Versión 2.7.0 — Google Maps opcional
+
+El backend 2.5.0 no cambia. El mapa solo recibe totales agregados por municipio, nunca contactos ni coordenadas personales.
+
+Por defecto, sin las dos variables de Google, se utiliza Leaflet vectorial gratuito. Para activar Google Maps:
+
+1. Creá un proyecto de Google Cloud, habilitá Maps JavaScript API y configurá facturación. Google puede cobrar si superás sus cuotas gratuitas.
+2. Creá una clave de navegador restringida a Maps JavaScript API y al sitio `https://encuesta2026elec.netlify.app` (restricción de sitios web; permití `https://encuesta2026elec.netlify.app/*`).
+3. Creá un Map ID de tipo JavaScript en Google Maps Platform → Map Management.
+4. Configurá `VITE_GOOGLE_MAPS_API_KEY` y `VITE_GOOGLE_MAPS_MAP_ID` en Netlify y volvé a compilar. Son variables públicas del frontend; no uses una clave de servidor.
+5. El panel ofrece ambos mapas. Google puede mostrar calles y satélite; los polígonos y marcadores mantienen los filtros y los totales. Ante error de carga/autenticación, vuelve al mapa vectorial.
+
+Se modificó Referrer-Policy a strict-origin-when-cross-origin para que la restricción por dominio de Google funcione; la ruta del panel y los parámetros no se envían al proveedor como Referer cross-origin. No se envían coordenadas de los encuestados a Google Maps. El SDK de Google es código de terceros ejecutado en el navegador administrativo, por lo que debe revisarse su riesgo y configuración antes de habilitarlo.
+
+Documentación: https://developers.google.com/maps/documentation/javascript/get-api-key y https://developers.google.com/maps/documentation/javascript/usage-and-billing
