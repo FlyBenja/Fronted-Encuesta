@@ -26,10 +26,11 @@ interface MapProps {
   department: string;
   municipality: string;
   points: AreaCount[];
+  demo?: boolean;
   onDepartment: (department: string) => void;
   onMunicipality: (department: string, municipality: string) => void;
 }
-export default function GuatemalaMap({ geo, geoError, department, municipality, points, onDepartment, onMunicipality }: MapProps) {
+export default function GuatemalaMap({ geo, geoError, department, municipality, points, demo = false, onDepartment, onMunicipality }: MapProps) {
   const borders = useMemo(() => {
     if (!geo) return [];
     if (!department) return geo.departmentFeatures;
@@ -46,12 +47,19 @@ export default function GuatemalaMap({ geo, geoError, department, municipality, 
   }, [geo, department, municipality]);
   const markers = useMemo(() => {
     if (!geo) return [];
-    return points.flatMap(p => {
+    if (demo) {
+      // Marcador sintético independiente de la API, los candidatos y los votos reales.
+      const shape = geo.municipalityFeatures.find(f =>
+        department ? normalize(departmentOf(f)) === normalize(department) && (!municipality || normalize(municipalityOf(f)) === normalize(municipality))
+        : normalize(departmentOf(f)) === 'guatemala' && normalize(municipalityOf(f)) === 'guatemala');
+      return shape ? [{department: departmentOf(shape), municipality: municipalityOf(shape), total: 1, center: centerOfFeature(shape)}] : [];
+    }
+    return points.filter(p => p.total >= 5).flatMap(p => {
       const shape = geo.municipalityFeatures.find(f => normalize(departmentOf(f)) === normalize(p.department) && normalize(municipalityOf(f)) === normalize(p.municipality));
       if (!shape) return [];
       return [{ ...p, center: centerOfFeature(shape) }];
     });
-  }, [geo, points]);
+  }, [geo, points, demo, department, municipality]);
 
   const borderCollection: FeatureCollection<Geometry> = { type: 'FeatureCollection', features: borders };
 
@@ -77,8 +85,8 @@ export default function GuatemalaMap({ geo, geoError, department, municipality, 
         layer.on('click', () => department ? onMunicipality(d, m) : onDepartment(d));
       }}
     />
-    {markers.map(p => <CircleMarker key={`${p.department}:${p.municipality}`} center={p.center} radius={Math.min(19, 7 + Math.sqrt(p.total) * 1.6)} pathOptions={{ color: '#047857', weight: 2.5, fillColor: '#22c55e', fillOpacity: .78 }}>
-      <Popup><div className="space-y-1"><strong>{p.municipality}, {p.department}</strong><div>{p.total} respuestas agregadas</div><small>No corresponde a ubicaciones individuales.</small></div></Popup>
+    {markers.map(p => <CircleMarker key={`${p.department}:${p.municipality}`} center={p.center} radius={Math.min(19, 7 + Math.sqrt(p.total) * 1.6)} pathOptions={{ color: '#991b1b', weight: 2.5, fillColor: '#ef4444', fillOpacity: .9 }}>
+      <Popup><div className="space-y-1"><strong>{p.municipality}, {p.department}</strong><div>{demo ? 'Simulación: 1 respuesta ficticia' : `${p.total} respuestas agregadas`}</div><small>No corresponde a ubicaciones individuales.</small></div></Popup>
     </CircleMarker>)}
   </MapContainer>;
 }

@@ -23,6 +23,7 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [mapDemo, setMapDemo] = useState(false);
   const municipalities = useMemo(() => municipalityOptions(geo, filters.department), [geo, filters.department]);
 
   const restoreSession = useCallback(async () => {
@@ -51,7 +52,7 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
   }
   async function logoutClick() {
     if (!await confirmAlert('Cerrar sesión', '¿Deseás salir del panel?')) return;
-    try { await logout(); void successAlert('Sesión cerrada'); } catch { void errorAlert('Sesión local cerrada; no se pudo confirmar la revocación en el servidor.'); } finally { setUsername(''); setStats(null); setCandidates([]); setFilters(defaultFilters); setError(''); }
+    try { await logout(); void successAlert('Sesión cerrada'); } catch { void errorAlert('Sesión local cerrada; no se pudo confirmar la revocación en el servidor.'); } finally { setUsername(''); setStats(null); setCandidates([]); setFilters(defaultFilters); setMapDemo(false); setError(''); }
   }
   async function createCandidate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!newName.trim()) return;
@@ -123,9 +124,10 @@ export default function AdminDashboard({ geo, geoError }: { geo: GeoData | null;
 
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,1fr)]">
       <section className="panel min-w-0 p-5 sm:p-7">
-        <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2 text-lg font-extrabold text-ink"><MapPin size={20} className="text-forest" /> Mapa de Guatemala</div><p className="mt-1 text-xs text-slate-500">Hacé clic sobre un departamento o municipio para filtrar.</p></div><span className="pill bg-emerald-50 text-forest">● Respuestas por zona</span></div>
-        <div className="h-[460px] overflow-hidden rounded-2xl bg-slate-50"><GuatemalaMap geo={geo} geoError={geoError} department={filters.department} municipality={filters.municipality} points={stats?.byMunicipality || []} onDepartment={d => setFilters(prev => ({ ...prev, department: d, municipality: '' }))} onMunicipality={(d,m) => setFilters(prev => ({ ...prev, department: d, municipality: m }))} /></div>
-        <div className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-500"><ShieldCheck className="mt-0.5 shrink-0 text-forest" size={15} /><span>Los puntos verdes están ubicados en el centro aproximado del municipio. Solo se representan municipios con 5 o más respuestas en el filtro actual. <strong>No son ubicaciones GPS personales.</strong></span></div>
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3"><div><div className="flex items-center gap-2 text-lg font-extrabold text-ink"><MapPin size={20} className="text-forest" /> Mapa de Guatemala</div><p className="mt-1 text-xs text-slate-500">Hacé clic sobre un departamento o municipio para filtrar.</p></div><span className="pill bg-red-50 text-red-700">● {mapDemo ? "Simulación" : "Respuestas por zona"}</span></div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><button type="button" className="btn-secondary text-xs" aria-pressed={mapDemo} onClick={() => setMapDemo(v => !v)}>{mapDemo ? 'Volver a resultados reales' : 'Probar marcador ficticio'}</button>{mapDemo && <span role="status" className="text-xs font-semibold text-amber-800">Simulación del mapa: 1 respuesta ficticia. No se guarda en la base de datos.</span>}</div>
+        <div className="h-[460px] overflow-hidden rounded-2xl bg-slate-50"><GuatemalaMap geo={geo} geoError={geoError} department={filters.department} municipality={filters.municipality} points={stats?.byMunicipality || []} demo={mapDemo} onDepartment={d => setFilters(prev => ({ ...prev, department: d, municipality: '' }))} onMunicipality={(d,m) => setFilters(prev => ({ ...prev, department: d, municipality: m }))} /></div>
+        <div className="mt-4 flex items-start gap-2 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-500"><ShieldCheck className="mt-0.5 shrink-0 text-forest" size={15} /><span>Los puntos rojos están ubicados en el centro aproximado del municipio. En resultados reales solo se representan municipios con 5 o más respuestas en el filtro actual. La simulación no modifica los contadores ni las estadísticas. <strong>No son ubicaciones GPS personales.</strong></span></div>
       </section>
       <section className="panel p-6 sm:p-7"><div className="mb-1 flex items-center gap-2 text-lg font-extrabold text-ink"><BarChart3 size={20} className="text-forest" /> Conteo por opción</div><p className="text-xs text-slate-500">Cantidad de respuestas según filtros seleccionados.</p>
         {stats?.byCandidate.length ? <div className="mt-7 space-y-6">{stats.byCandidate.filter(c => !filters.candidateId || String(c.id) === filters.candidateId).map((c, i) => <div key={c.id}><div className="mb-2 flex items-baseline justify-between gap-2"><div className="flex min-w-0 items-center gap-2"><span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: ['#059669','#10b981','#0d9488','#34d399','#14b8a6'][i % 5] }}/><span className="truncate text-sm font-bold text-ink">{c.name}</span>{!c.active && <span className="text-[10px] text-slate-400">Inactiva</span>}</div><span className="text-sm font-extrabold tabular-nums text-slate-700">{c.total.toLocaleString('es-GT')}</span></div><div className="h-2.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(c.total / maxTotal) * 100}%` }} /></div></div>)}</div> : <div className="mt-8 rounded-xl bg-slate-50 p-5 text-sm text-slate-500">Agregá opciones para empezar a recibir respuestas.</div>}

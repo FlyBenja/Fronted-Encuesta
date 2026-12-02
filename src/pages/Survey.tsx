@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, CheckCircle2, LockKeyhole, MapPin, Vote } from 'lucide-react';
 import { getCandidates, submitSurvey, submitContact } from '../api/encuestaApi';
-import { DEPARTMENTS, municipalityOptions, locateMunicipality, type GeoData } from '../utils/geo';
+import { DEPARTMENTS, municipalityOptions, locateMunicipality, fetchGeo, type GeoData } from '../utils/geo';
 import type { Candidate, ContactData } from '../types';
 
 import { successAlert, errorAlert, warningAlert } from '../utils/alerts';
@@ -44,27 +44,38 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
     const request = ++locationRequest.current;
     setLocating(false); setLocationMessage('');
     if (!checked) return;
-    if (!geo || !navigator.geolocation) {
-      setLocationMessage('Podés continuar con la ubicación general que seleccionaste.'); return;
+    setError('');
+    if (!window.isSecureContext || !navigator.geolocation) {
+      setLocationMessage('La ubicación requiere HTTPS y un navegador compatible. Elegí tu municipio manualmente.'); return;
     }
     const revision = areaRevision.current;
     setLocating(true); setLocationMessage('Consultando ubicación para sugerir el municipio...');
-    navigator.geolocation.getCurrentPosition(position => {
+    // Solicitar permiso directamente durante la acción del usuario, incluso si el mapa aún está cargando.
+    navigator.geolocation.getCurrentPosition(async position => {
+      if (request !== locationRequest.current) return;
+      try {
+        const data = geo ?? await fetchGeo();
+        if (request !== locationRequest.current) return;
+        // Las coordenadas se usan exclusivamente en el navegador y nunca salen de este callback.
+        const area = locateMunicipality(data, position.coords.longitude, position.coords.latitude);
+        if (!area) { setLocationMessage('Ubicación disponible, pero no se pudo identificar el municipio. Usá tu selección manual.'); return; }
+        if (revision === areaRevision.current && !department && !municipality) {
+          setDepartment(area.department); setMunicipality(area.municipality);
+          setLocationMessage('Municipio sugerido por el dispositivo. Revisalo antes de enviar.');
+        } else {
+          setLocationMessage(`Ubicación general sugerida: ${area.municipality}, ${area.department}. Conservamos tu selección manual; podés corregirla.`);
+        }
+      } catch {
+        if (request === locationRequest.current) setLocationMessage('No se pudieron cargar los límites municipales. Usá tu selección manual.');
+      } finally {
+        if (request === locationRequest.current) setLocating(false);
+      }
+    }, err => {
       if (request !== locationRequest.current) return;
       setLocating(false);
-      // Las coordenadas se usan exclusivamente en este callback local; no se guardan ni se envían.
-      const area = locateMunicipality(geo, position.coords.longitude, position.coords.latitude);
-      if (!area) { setLocationMessage('No se pudo identificar un municipio. Usá tu selección manual.'); return; }
-      if (revision === areaRevision.current && !department && !municipality) {
-        setDepartment(area.department); setMunicipality(area.municipality);
-        setLocationMessage('Municipio sugerido por el dispositivo. Revisalo antes de enviar.');
-      } else {
-        setLocationMessage(`Ubicación general sugerida: ${area.municipality}, ${area.department}. Conservamos tu selección manual; podés corregirla.`);
-      }
-    }, () => {
-      if (request !== locationRequest.current) return;
-      setLocating(false); setLocationMessage('Ubicación no disponible o permiso denegado. Podés continuar manualmente.');
-    }, { enableHighAccuracy:false, timeout:10000, maximumAge:0 });
+      const detail = err.code === 1 ? 'Permiso de ubicación denegado. Revisá los permisos del navegador y del teléfono.' : err.code === 2 ? 'El teléfono no pudo determinar su ubicación.' : err.code === 3 ? 'Se agotó el tiempo para obtener la ubicación.' : 'No se pudo consultar la ubicación.';
+      setLocationMessage(`${detail} Podés elegir el municipio manualmente o desmarcar y volver a marcar la casilla para reintentar.`);
+    }, { enableHighAccuracy:false, timeout:25000, maximumAge:0 });
   }
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -140,7 +151,8 @@ export default function Survey({ geo, geoError }: { geo: GeoData | null; geoErro
               <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" required className="mt-1 h-4 w-4 accent-emerald-700" checked={consentSurvey} onChange={e => changeConsent(e.target.checked)} /><span className="text-sm leading-6 text-slate-600">Confirmo que respondo voluntariamente y autorizo el conteo agregado de mi respuesta y el registro separado de los datos de contacto que decida proporcionar. Al marcar esta casilla, el navegador podrá solicitar ubicación para sugerir mi municipio. *</span></label>
               {locationMessage && <p role="status" className="mt-3 text-sm text-slate-600">{locationMessage}</p>}
               {error && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
-              <button className="btn-primary mt-7 w-full py-4" type="submit" disabled={sending || locating || candidateStatus !== 'ready' || candidates.length === 0}>{sending ? 'Registrando...' : locating ? 'Consultando ubicación...' : 'Enviar respuesta'} <ArrowRight size={18} /></button>
+              {!consentSurvey && <p className="mt-3 text-xs text-slate-500">Marcá la casilla para habilitar el envío.</p>}
+              <button className="btn-primary mt-7 w-full py-4" type="submit" disabled={!consentSurvey || sending || locating || candidateStatus !== 'ready' || candidates.length === 0}>{sending ? 'Registrando...' : locating ? 'Consultando ubicación...' : 'Enviar respuesta'} <ArrowRight size={18} /></button>
               <div className="mt-4 flex items-center justify-center gap-2 text-xs text-slate-400"><LockKeyhole size={13} /> Solo se guarda el departamento y municipio; no se envían coordenadas GPS.</div>
             </div>
           </form>
