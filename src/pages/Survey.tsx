@@ -145,7 +145,7 @@ export default function Survey() {
         candidateId: Number(candidateId),
         consentSurvey: true,
         ...(hasCompleteContact ? { contact: trimmedContact } : {}),
-        ...(hasCompleteContact && coordinates ? { coordinates, consentLocation: true as const } : {}),
+        ...(hasCompleteContact && coordinates ? { coordinates, consentLocation: true as const, consentTerritory: true as const } : {}),
       });
       setCandidateId('');
       setContact({ ...emptyContact });
@@ -193,7 +193,7 @@ export default function Survey() {
 
           <div className="border-t border-slate-100 pt-6">
             <div className="mb-5 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-mint text-forest"><MapPin size={18} /></span><h3 className="text-base font-extrabold text-ink">Registro voluntario de contacto</h3></div>
-            <p className="mb-5 text-sm leading-6 text-slate-600">Opcional. Para registrar tus datos de contacto se necesita tu ubicación actual (latitud y longitud). Podés participar en la encuesta sin completar este bloque.</p>
+            <p className="mb-5 text-sm leading-6 text-slate-600">Opcional. Para registrar tus datos de contacto se necesita tu ubicación actual (latitud y longitud). Podés participar en la encuesta sin completar este bloque. La distribución geográfica de contactos se consulta únicamente por zonas agregadas en Administración, sin relacionarla con opciones electorales.</p>
             <div className="grid gap-4 sm:grid-cols-2">{contactFields.map(field => <label key={field.key}><span className="field-label">{field.label}</span><input className="field" maxLength={field.max} type={field.key === 'phone' ? 'tel' : 'text'} value={contact[field.key]} disabled={sending} onChange={e => changeContact(field.key, e.target.value)} /></label>)}</div>
 
             {Object.values(contact).some(value => value.trim()) && (!Object.values(contact).every(value => value.trim()) || !/^\+?[0-9\s-]{8,18}$/.test(contact.phone.trim())) && <p className="mt-4 text-xs text-slate-500">Completá todos los campos de contacto con un teléfono válido, o borrá el bloque para continuar solo con la encuesta.</p>}
@@ -202,7 +202,7 @@ export default function Survey() {
           </div>
 
           <div className="border-t border-slate-100 pt-6">
-            <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" required className="mt-1 h-4 w-4 accent-emerald-700" checked={consentSurvey} disabled={sending} onChange={e => changeConsent(e.target.checked)} /><span className="text-sm leading-6 text-slate-600">Confirmo que respondo voluntariamente y autorizo el conteo agregado de mi respuesta. Si completé mis datos de contacto, autorizo la obtención automática y el almacenamiento de mi ubicación actual (latitud y longitud) junto con esos datos. El registro de contacto es opcional. *</span></label>
+            <label className="flex cursor-pointer items-start gap-3"><input type="checkbox" required className="mt-1 h-4 w-4 accent-emerald-700" checked={consentSurvey} disabled={sending} onChange={e => changeConsent(e.target.checked)} /><span className="text-sm leading-6 text-slate-600">Confirmo que respondo voluntariamente y autorizo el conteo agregado de mi respuesta. Si completé mis datos de contacto, autorizo la obtención automática y el almacenamiento de mi ubicación actual (latitud y longitud) junto con esos datos, y el conteo general por municipio sin distinguir candidatos. El registro de contacto es opcional. *</span></label>
             {error && <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
             {!consentSurvey && <p className="mt-3 text-xs text-slate-500">Marcá la casilla para habilitar el envío.</p>}
             <button className="btn-primary mt-7 w-full py-4" type="submit" disabled={!consentSurvey || sending || locating || candidateStatus !== 'ready' || candidates.length === 0 || (Object.values(contact).some(value => value.trim()) && !coordinates)}>{sending ? 'Registrando…' : 'Enviar respuesta'} <ArrowRight size={18} /></button>

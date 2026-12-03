@@ -5,6 +5,7 @@ import type { Candidate, Stats } from '../types';
 import { candidateColor } from '../utils/candidateColor';
 import { successAlert, errorAlert, confirmAlert, editNameAlert } from '../utils/alerts';
 import { hasToken, ApiError } from '../api/http';
+import TerritoryReport from '../components/TerritoryReport';
 
 const defaultFilters = { candidateId: '' };
 export default function AdminDashboard() {
@@ -127,6 +128,8 @@ export default function AdminDashboard() {
         <p className="mt-7 border-t border-slate-100 pt-5 text-xs leading-5 text-slate-400">Las barras describen respuestas recibidas, no una proyección electoral ni resultados oficiales.</p>
       </section>
     </div>
+
+    <TerritoryReport />
 
     <div>
       <section className="panel p-6 sm:p-8"><div className="flex items-center gap-2 text-lg font-extrabold text-ink"><Plus className="text-forest" size={20} /> Administrar opciones</div><p className="mt-1 text-sm text-slate-500">Agregá, editá, activá, desactivá o eliminá opciones sin respuestas.</p>

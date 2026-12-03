@@ -27,3 +27,6 @@ export const getStats = (filters: { candidateId: string }) => {
 
 export const renameCandidate = (id: number, name: string) => api<Candidate>(`/admin/candidates/${id}`, { method: 'PUT', body: JSON.stringify({ name }) });
 export const deleteCandidate = (id: number) => api<{ok: boolean}>(`/admin/candidates/${id}`, { method: 'DELETE' });
+
+
+export const getTerritories = () => api<import('../types').TerritoryStats>('/admin/territories');
