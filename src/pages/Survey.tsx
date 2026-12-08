@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, CheckCircle2, LockKeyhole, MapPin, Vote } from 'lucide-react';
-import { getCandidates, submitSurvey } from '../api/encuestaApi';
-import type { Candidate, ContactData, Coordinates } from '../types';
+import { getCandidates, submitSurvey, getNeighborhoods } from '../api/encuestaApi';
+import type { Candidate, ContactData, Coordinates, Neighborhood } from '../types';
 import { successAlert, errorAlert } from '../utils/alerts';
 
 const emptyContact: ContactData = { firstName: '', lastName: '', address: '', neighborhood: '', phone: '' };
@@ -14,6 +14,12 @@ const contactFields: { key: keyof ContactData; label: string; max: number }[] = 
 ];
 
 export default function Survey() {
+  const [neighborhoods,setNeighborhoods]=useState<Neighborhood[]>([]);
+  const [catalogStatus,setCatalogStatus]=useState<'loading'|'ready'|'error'>('loading');
+  const [selectedNeighborhood,setSelectedNeighborhood]=useState('');
+  async function loadNeighborhoods(){setCatalogStatus('loading');try{setNeighborhoods(await getNeighborhoods());setCatalogStatus('ready');}catch{setCatalogStatus('error');}}
+  useEffect(()=>{void loadNeighborhoods();},[]);
+  const groups=[...new Set(neighborhoods.map(n=>`${n.department} / ${n.municipality}`))];
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [candidateStatus, setCandidateStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [candidateId, setCandidateId] = useState('');
@@ -104,6 +110,7 @@ export default function Survey() {
 
   function clearContact() {
     setContact({ ...emptyContact });
+    setSelectedNeighborhood('');
     setConsentSurvey(false);
     clearLocation();
     setError('');
@@ -144,11 +151,12 @@ export default function Survey() {
       await submitSurvey({
         candidateId: Number(candidateId),
         consentSurvey: true,
-        ...(hasCompleteContact ? { contact: trimmedContact } : {}),
+        ...(hasCompleteContact ? { contact: { ...trimmedContact, ...(selectedNeighborhood && selectedNeighborhood !== "unlisted" ? { neighborhoodId:Number(selectedNeighborhood) } : {}) } } : {}),
         ...(hasCompleteContact && coordinates ? { coordinates, consentLocation: true as const, consentTerritory: true as const } : {}),
       });
       setCandidateId('');
       setContact({ ...emptyContact });
+      setSelectedNeighborhood('');
       setConsentSurvey(false);
       clearLocation();
       setDone(true);
@@ -167,6 +175,7 @@ export default function Survey() {
     setDone(false);
     setError('');
     void loadCandidates();
+    void loadNeighborhoods();
   }
 
   return <div className="mx-auto max-w-3xl px-4 pb-16 pt-10 sm:px-8">
@@ -194,8 +203,10 @@ export default function Survey() {
           <div className="border-t border-slate-100 pt-6">
             <div className="mb-5 flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-mint text-forest"><MapPin size={18} /></span><h3 className="text-base font-extrabold text-ink">Registro voluntario de contacto</h3></div>
             <p className="mb-5 text-sm leading-6 text-slate-600">Opcional. Para registrar tus datos de contacto se necesita tu ubicación actual (latitud y longitud). Podés participar en la encuesta sin completar este bloque. La distribución geográfica de contactos se consulta únicamente por zonas agregadas en Administración, sin relacionarla con opciones electorales.</p>
-            <div className="grid gap-4 sm:grid-cols-2">{contactFields.map(field => <label key={field.key}><span className="field-label">{field.label}</span><input className="field" maxLength={field.max} type={field.key === 'phone' ? 'tel' : 'text'} value={contact[field.key]} disabled={sending} onChange={e => changeContact(field.key, e.target.value)} /></label>)}</div>
+            <div className="grid gap-4 sm:grid-cols-2">{contactFields.map(field => <label key={field.key}><span className="field-label">{field.label}</span>{field.key==='neighborhood' ? <select className="field" value={selectedNeighborhood} disabled={sending||catalogStatus==='loading'} onChange={e=>{const value=e.target.value;setSelectedNeighborhood(value);changeContact('neighborhood',value==='unlisted'?'Sin barrio registrado':neighborhoods.find(n=>String(n.id)===value)?.name||'');}}><option value="">Seleccioná tu barrio o colonia</option>{groups.map(group=><optgroup key={group} label={group}>{neighborhoods.filter(n=>`${n.department} / ${n.municipality}`===group).map(n=><option key={n.id} value={n.id}>{n.name}</option>)}</optgroup>)}<option value="unlisted">Mi barrio no está en el listado</option></select> : <input className="field" maxLength={field.max} type={field.key === 'phone' ? 'tel' : 'text'} value={contact[field.key]} disabled={sending} onChange={e => changeContact(field.key, e.target.value)} />}</label>)}</div>
 
+            {catalogStatus==='error'&&<p className="mt-3 text-xs text-slate-500">No se pudo cargar el catálogo. <button type="button" className="underline font-semibold" onClick={()=>void loadNeighborhoods()}>Reintentar</button></p>}
+            {catalogStatus==='ready'&&neighborhoods.length===0&&<p className="mt-3 text-xs text-slate-500">Todavía no hay barrios registrados. Podés elegir que tu barrio no está en el listado.</p>}
             {Object.values(contact).some(value => value.trim()) && (!Object.values(contact).every(value => value.trim()) || !/^\+?[0-9\s-]{8,18}$/.test(contact.phone.trim())) && <p className="mt-4 text-xs text-slate-500">Completá todos los campos de contacto con un teléfono válido, o borrá el bloque para continuar solo con la encuesta.</p>}
             {Object.values(contact).some(value => value.trim()) && <button type="button" disabled={sending} onClick={clearContact} className="mt-4 text-xs font-semibold text-forest underline">Borrar datos de contacto y continuar solo con la encuesta</button>}
             {locationMessage && <p role="status" className="mt-4 text-sm text-slate-600">{locationMessage}{!locating && ' Desmarcá y volvé a marcar el consentimiento para reintentar.'}</p>}

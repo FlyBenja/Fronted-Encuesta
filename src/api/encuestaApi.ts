@@ -30,3 +30,9 @@ export const deleteCandidate = (id: number) => api<{ok: boolean}>(`/admin/candid
 
 
 export const getTerritories = () => api<import('../types').TerritoryStats>('/admin/territories');
+
+export const getNeighborhoods = () => api<import('../types').Neighborhood[]>('/neighborhoods');
+export const getAdminNeighborhoods = () => api<import('../types').Neighborhood[]>('/admin/neighborhoods');
+export const getMunicipalities = () => api<import('../types').Municipality[]>('/admin/municipalities');
+export const addNeighborhood = (body:{department:string;municipality:string;name:string}) => api<import('../types').Neighborhood>('/admin/neighborhoods',{method:'POST',body:JSON.stringify(body)});
+export const setNeighborhoodActive = (id:number,active:boolean) => api<import('../types').Neighborhood>(`/admin/neighborhoods/${id}`,{method:'PATCH',body:JSON.stringify({active})});
