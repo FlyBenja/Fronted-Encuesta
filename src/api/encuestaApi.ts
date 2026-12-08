@@ -36,3 +36,5 @@ export const getAdminNeighborhoods = () => api<import('../types').Neighborhood[]
 export const getMunicipalities = () => api<import('../types').Municipality[]>('/admin/municipalities');
 export const addNeighborhood = (body:{department:string;municipality:string;name:string}) => api<import('../types').Neighborhood>('/admin/neighborhoods',{method:'POST',body:JSON.stringify(body)});
 export const setNeighborhoodActive = (id:number,active:boolean) => api<import('../types').Neighborhood>(`/admin/neighborhoods/${id}`,{method:'PATCH',body:JSON.stringify({active})});
+
+export const getPublicMunicipalities = () => api<import('../types').Municipality[]>('/municipalities');
