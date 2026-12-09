@@ -8,8 +8,7 @@ export interface SurveyPayload { candidateId:number;consentSurvey:true;territory
 export interface ContactPayload { contact:ContactData & {territory:TerritoryPayload};consentContact:true }
 
 export interface TerritoryBand { department:string; municipality:string; band:string; lower:number }
-export interface ContactTerritory extends TerritoryBand { neighborhoods: {name:string;band:string;lower:number}[] }
-export interface TerritoryStats { minimumCount:number; catalog:{department:string;municipality:string}[]; participation:TerritoryBand[]; participationNeighborhoods:(TerritoryBand & {id:number;name:string})[]; contacts:ContactTerritory[] }
+export interface TerritoryStats { minimumCount:number; catalog:{department:string;municipality:string}[]; participation:TerritoryBand[]; participationNeighborhoods:(TerritoryBand & {id:number;name:string})[] }
 // Compatibilidad de tipos con componentes antiguos que pudieran quedar en el repositorio.
 export interface ContactArea { south:number;west:number;band:'10–24'|'25–49'|'50–99'|'100+' }
 export interface ContactAreas { cellSize:number;minimumCount:number;areas:ContactArea[] }
